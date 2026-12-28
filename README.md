@@ -14,6 +14,7 @@
   <img src="https://img.shields.io/badge/WorkBuddy-Agent%20Expert-4B6BFB" alt="WorkBuddy Agent Expert" />
   <img src="https://img.shields.io/badge/JLCEDA%20Pro-v4.1.70%2B-FF6A00" alt="JLCEDA Pro v4.1.70+" />
   <img src="https://img.shields.io/badge/OS-Windows%20%7C%20macOS%20%7C%20Linux-2EA44F" alt="Platform" />
+  <img src="https://img.shields.io/badge/version-1.1.0-blue" alt="Version 1.1.0" />
 </p>
 
 「板叔」是一个面向硬件工程师的 PCB 设计 Agent 专家包（WorkBuddy Expert）。它不只是给建议，而是通过 `easyeda-cli` 直接驱动你本机安装的 **嘉立创 EDA 专业版（JLCEDA Pro）** 桌面客户端，在真实工程里完成器件选型、原理图绘制、PCB 布局布线、DRC 校验与生产文件导出。
@@ -26,10 +27,12 @@
 - [功能一览](#功能一览)
 - [工作流程](#工作流程)
 - [内置工程知识](#内置工程知识)
+- [量化闭环工具链](#量化闭环工具链感知--决策--执行--验证)
 - [人机协作与人工接管](#人机协作与人工接管)
 - [环境要求](#环境要求)
 - [安装](#安装)
 - [快速开始](#快速开始)
+- [版本与更新记录](#版本与更新记录)
 - [仓库结构](#仓库结构)
 - [常见问题](#常见问题)
 - [已知限制与免责声明](#已知限制与免责声明)
@@ -40,9 +43,13 @@
 
 - **真实操作 EDA**：通过嘉立创 EDA 专业版 CLI 操作真实客户端与工程文件，放置器件、画导线与网络标签、绘制板框、自动布线、导出 Gerber/BOM，而不是只生成文本方案。
 - **开箱自包含**：`easyeda-cli` 操作手册、客户端探测脚本、布局布线知识库全部随专家包内置，通过 `plugin.json` 自动加载，无需再额外安装同名 Skill。
-- **内置工程经验**：沉淀 8 条自动布线优化规则，并内置三套知识库——《PCB 设计规则知识库》（26 章）、《PCB 器件布局规则及注意事项》（18 章）与《硬件设计规范手册》（v2.0 合订本：阶段门 G0–G6、设计输入清单、全流程易漏问题约 150 条、检查表、70 例案例库），设计中主动套用；规则冲突时以器件 Datasheet / 原厂 Layout Guide 为准。
+- **内置工程经验**：沉淀 22 条自动布线优化规则（四层：操作/质量/信号/收口），并内置四套知识库——《PCB 设计规则知识库》（26 章）、《PCB 器件布局规则及注意事项》（18 章）、《PCB 器件布局与 Layout 技巧手册》（11 章，讲"手法 How"）与《硬件设计规范手册》（v2.0 合订本：阶段门 G0–G6、设计输入清单、全流程易漏问题约 150 条、检查表、70 例案例库），设计中主动套用；规则冲突时以器件 Datasheet / 原厂 Layout Guide 为准。
+- **读图视觉复核**：几何脚本是尺子，渲染图是眼睛。`render-board.py` 把 board.json 画成标注图（位号/网络/飞线/DRC/锁定件，零依赖 PNG；无读图能力时降级 `--ascii` 区域表），板叔自己读图检查 DRC 查不出的语义错误（连接器方向、极性标记、丝印遮挡、装配观感），改前改后成对存图做视觉回归，交付前再做目检。
+- **算法化布局**：布局原语脚本（`place-block` 模块模板 / `place-near-pin` 贴脚摆放 / `legalize` 推开重叠）+ 连接度退火优化（`optimize-layout.py` + `apply-layout.js`），全程只动未锁定件、锁定件当固定锚点，把"手填坐标"升级成可复算的算法。
+- **布线策略库**：关键网络先预布（`preroute.js` 10mil 栅格 A*：电源主干/差分对/晶振）→ 其余网络 `KEEP` 模式自动布线 → `pour-stitch.js` GND 铺铜 + 板边缝合孔 → `silkscreen-tidy.js` 整理位号 → `drc-fix.js` 按类型修 DRC（走线间距删线重布、板边挪件、槽孔交人工）。
 - **人机协作布局**：人负责定边界、锁定关键器件，AI 只布局未锁定器件；每轮输出 DRC 与渲染图供人查看，再用一句话精准微调。
 - **知道何时求助**：盲试不过三、越改越差时，自动回退到最近稳定基线并给出具体的接管建议；人工在 EDA 里改完后，它读回状态继续剩余工作。
+- **工程化底座**：数值规则抽成机器可读 `rules/*.yaml`（脚本直接读取执行，不靠模型记忆）；`design-state.py` 把设计决策、锁定件、基线、方案分数与四道审批节点落盘，随时断点续做；`run-log.py` 存档每次运行并把高频失败归纳成失败案例库，映射到已有检查/修复脚本，形成「失败 → 检查」飞轮。
 - **可打样的交付物**：输出 Gerber（含铜层、钻孔、丝印、阻焊、钢网、板框）、带 LCSC 立创编号的 BOM 与网表，并回读磁盘校验文件完整性。
 
 ## 功能一览
@@ -50,7 +57,7 @@
 | 阶段 | 能力 | 产出 |
 | --- | --- | --- |
 | 原理图设计 | 需求分析 → 器件选型（库搜索获取 `libraryUuid`、封装与 LCSC 编号）→ 放置器件 → 绘制导线与网络标签 → 网表验证 | 连接正确的原理图与网表 |
-| PCB 布局布线 | 原理图导入 → 人机协作布局 → 板框绘制 → 带优化规则的自动布线 → DRC 校验 | 低过孔、0 违规、全布通的走线 |
+| PCB 布局布线 | 原理图导入 → 人机协作布局 → 板框绘制 → 带优化规则的自动布线 → DRC 校验 → 视觉复核（读图自检） | 低过孔、0 违规、全布通且观感合理的走线 |
 | 生产交付 | 导出 Gerber、BOM、网表，回读核对位号与网络数量，输出渲染图 | 可打样的生产文件与交付报告 |
 
 交付结果以结构化形式报告：器件清单（位号、器件、封装、关键参数、LCSC 编号）、布线关键指标（层数、焊盘数、网络数、导线数、过孔数、违规数、布通率）以及交付文件的绝对路径与用途说明。
@@ -65,31 +72,27 @@ flowchart LR
     D --> E[导入 PCB]
     E --> F[人机协作布局]
     F --> G[带规则自动布线]
-    G --> H[DRC 与渲染图]
+    G --> H[DRC 体检与视觉复核]
     H -->|反馈微调| F
     H -->|校验通过| I[导出 Gerber / BOM / 网表]
 ```
 
-1. **环境探测**：自动定位本机嘉立创 EDA 专业版客户端，检查版本、发行版（大陆版 / 国际版）与桥接状态，并切换到半离线模式建立持久会话。
-2. **方案与选型**：先确认关键设计决策（供电方式、充电管理、保护方案等），再检索器件库锁定型号、符号与封装。
-3. **绘制原理图**：创建工程与原理图页，放置器件、绘制导线与网络标签，最后用网表核对全部连接。
-4. **转 PCB（人机协作）**：导入器件与网络后，由人画板框、锁定关键器件，AI 只布局未锁定件，再带优化规则自动布线、跑 DRC、出渲染图，按反馈迭代。
-5. **导出交付**：导出 Gerber、BOM、网表到本地工程目录，回读磁盘验证内容完整，并报告文件路径与打样说明。
+1. **环境探测与续做**：自动定位本机嘉立创 EDA 专业版客户端，检查版本、发行版（大陆版 / 国际版）与桥接状态，并切换到半离线模式建立持久会话；先用 `design-state.py resume` 看有没有断点，有就从上次的阶段/基线接着做。
+2. **方案与选型**：先确认关键设计决策（供电方式、充电管理、保护方案等），用 `design-state.py decide` 落盘，再检索器件库锁定型号、符号与封装。
+3. **绘制原理图**：创建工程与原理图页，放置器件、绘制导线与网络标签，最后用网表核对全部连接，请用户确认（`approve schematic`）。
+4. **转 PCB（人机协作）**：导入器件与网络后，由人画板框、锁定关键器件，AI 只布局未锁定件，再走布线策略库（关键网络预布 → KEEP 重布 → 铺铜/缝合 → 丝印 → DRC 分类修复）、跑 DRC、**出标注图先自检（视觉复核）**，再把图交给人按反馈迭代；每轮体检后 `design-state.py baseline` / `attempt` 记分，布局/布线分别 `approve`。
+5. **导出交付**：导出 Gerber、BOM、网表到本地工程目录，跑 `validate-deliverables.py` 验收，回读磁盘验证内容完整，报告文件路径与打样说明；`approve export` 后 `run-log.py finish` 归档本次运行与失败签名。
 
 ## 内置工程知识
 
 ### 布线优化规则
 
-Agent 主文件（`agents/pcb-design-expert.md`）固化了 8 条自动布线经验：
+Agent 主文件（`agents/pcb-design-expert.md`）固化了 **22 条自动布线经验，按四层组织**：
 
-1. **先板框后布线**：自动布线前必须在 Board Outline 层（id=11）画闭合板框，否则会报 `AUTO_ROUTE_FAILED`。
-2. **布局优先于布线**：自动布局只看飞线长度，不按功能分组；小板上先按功能块手动聚簇再布线，效果显著更清爽。
-3. **电源网络加粗**：为 `VBUS`、`BAT+`、`GND`、`VCC` 等电源/地网络单独设置更宽线宽（约 20 mil）与更高优先级。
-4. **层方向策略**：双面板指定顶层水平、底层垂直走线方向，减少过孔。
-5. **极速引擎**：使用 `EPCB_AutoRoutingOptimization.ULTRA_FAST` 搭配 `engineConfig`，兼顾速度与可控性。
-6. **作业模型轮询**：通过 `getAutoJobStatus` 轮询到 `completed`，并从 `getAutoJobLog` 核对过孔数、导线数、`violations=0`、无开路网络。
-7. **布线后铺铜（可选）**：GND 铺铜可消除地线飞线、改善散热与 EMC。
-8. **交付验证**：导出前回读网表与器件数量，确认位号、网络数与预期一致，避免漏器件。
+- **操作层（7 条）**：先板框后布线、布局优先、电源网络加粗、层方向策略、极速引擎、作业模型轮询、先建规则再布线。
+- **质量层（6 条）**：线宽按载流算、3W/4W 间距串扰、45° 拐角禁颈缩、过孔三禁与载流、参考平面与回流过孔、布线顺序八步。
+- **信号层（5 条）**：差分对优先级、等长=等延时、残桩背钻阈值、BGA 扇出算式、串阻/端接位置。
+- **收口层（4 条）**：布线后铺铜避让、DRC 清零 + 人工复核、DFM 底线、交付验证。
 
 ### 随包知识库
 
@@ -98,9 +101,10 @@ Agent 主文件（`agents/pcb-design-expert.md`）固化了 8 条自动布线经
 | `skills/easyeda-cli/SKILL.md` | JLCEDA Pro CLI 操作手册：探测、会话与 `invoke`、Source API 原理图操作、PCB 作业模型、人机协作布局、导出与铁律 |
 | `skills/easyeda-cli/design-rules-reference.md` | 《PCB 设计规则知识库》v1.0：26 章 + 5 附录，覆盖布线、电源/信号完整性、高速接口、EMC、安规、热设计、DFM/DFA/DFT、评审清单与错误案例 |
 | `skills/easyeda-cli/placement-rules-reference.md` | 《PCB 器件布局规则及注意事项》v1.0：18 章，覆盖布局十步法、分区与地规划、courtyard 间距、按器件/模块的布局模板、约 120 条评审检查表与 30 例常见错误 |
+| `skills/easyeda-cli/layout-techniques-reference.md` | 《PCB 器件布局与 Layout 技巧手册》v1.0：11 章 + 3 附录，讲"手法 How"——布局十手法、布线八步、BGA 扇出算式、去耦/DCDC/晶振/MOS 关键器件技巧、差分/等长/残桩实测数值、反技巧 20 条、救火技巧与速查卡 |
 | `skills/easyeda-cli/hardware-design-handbook-reference.md` | 《硬件设计规范手册》v2.0 合订本：阶段门 G0–G6、交付物矩阵、18 项设计输入清单、DFx 目标、原理图/布局/布线制造全文、全流程易漏问题约 150 条、六道阶段门检查表、70 例案例库与附录模板 |
 
-Agent 主提示词中还浓缩了三份知识库的「硬规则速查」，常规任务直接套用，遇到具体领域问题再按需翻阅原文。例如：
+Agent 主提示词中还浓缩了四份知识库的「硬规则/技巧速查」，常规任务直接套用，遇到具体领域问题再按需翻阅原文。例如：
 
 | 主题 | 关键规则 |
 | --- | --- |
@@ -109,6 +113,103 @@ Agent 主提示词中还浓缩了三份知识库的「硬规则速查」，常�
 | 晶振 | 距 IC ≤10 mm（32.768 kHz ≤5 mm），不跨层不过孔，下方挖空并包地 |
 | ESD / TVS | 紧贴连接器 ≤5 mm，地脚短粗或多过孔直连地平面，先保护后走线 |
 | DFM 底线 | 环宽 ≥0.15 mm，阻焊桥 ≥0.1 mm，丝印不压焊盘且距焊盘 ≥0.15 mm，板框层必须闭合 |
+
+## 量化闭环工具链（感知 → 决策 → 执行 → 验证）
+
+板叔最大的短板是「看不见电路板」——无头模式下只有文本和零散坐标，只能靠人看图反馈。为补齐这一环，专家包内置了一套**量化闭环脚本**，让板叔能自己判断「这版布局/布线好不好」，把「凭感觉盲调」变成「有指标、可比较、能回滚」：
+
+| 脚本 | 环节 | 作用 |
+| --- | --- | --- |
+| `board-snapshot.js` | 感知 | 只读导出器件/焊盘/网络/走线/过孔/板框/槽孔/DRC 为 board.json |
+| `score-board.py` | 决策 | 算权重制体检分数（默认满分 90，权重/阈值来自 `rules/scoring.yaml`）：未布通网络、去耦距离≤2mm 达标率、courtyard 重叠、距板边、DRC 分类、过孔数、走线长 |
+| `make-engine-config.js` | 决策 | 从网表自动推导网络类（电源加粗/电流等级/差分对/层方向），生成 2–4 套布线配置候选 |
+| `validate-deliverables.py` | 验证 | 交付前验收：Gerber 层齐全、钻孔 PTH/NPTH 分开、板框闭合、BOM 有 LCSC 编号、器件数一致 |
+| `run-benchmarks.py` | 验证 | 批量跑基准板对比分数，改脚本后做回归 |
+| `render-shot.js` | 感知（视觉） | 把当前 PCB 渲染图落盘 PNG，供板叔读图做视觉复核 / 视觉回归 |
+| `place-block.js` | 布局（执行） | 模块模板布局（buck/ldo/usbc/xtal）：按锚点 IC 引脚网络自动绑定角色器件并摆到引脚旁 |
+| `place-near-pin.js` | 布局（执行） | 按引脚几何把小器件（去耦/分压/限流）摆到锚点 IC 引脚旁：自动旋转、网格吸附、碰撞检测 |
+| `legalize.js` | 布局（执行） | 碰撞检测 + 推开重叠（只动未锁定件，锁定件为固定锚点） |
+| `optimize-layout.py` | 布局（决策） | 连接度退火优化（HPWL + 去耦距离 + 重叠 + 板边），输出 layout-targets.json |
+| `apply-layout.js` | 布局（执行） | 把 layout-targets.json 坐标批量写回 EDA（只动未锁定件） |
+| `preroute.js` | 布线（执行） | 关键网络预布：10mil 栅格 A* 寻路（电源主干/差分对/晶振），再 KEEP 模式让引擎布其余网络 |
+| `pour-stitch.js` | 布线（执行） | GND 铺铜（顶层/底层）+ 重建覆铜 + 板边缝合过孔（SUTURE） |
+| `silkscreen-tidy.js` | 布线（执行） | 位号压焊盘时挪到器件外框外侧（上→下→左→右） |
+| `drc-fix.js` | 验证（决策） | DRC 按类型修：走线间距删线+KEEP 重布、器件出板边挪件、槽孔/丝印交人工 |
+| `render-board.py` | 感知（视觉） | 把 board.json 渲染成标注图 PNG（顶层/底层/位号/网络/飞线/DRC）+ `--ascii` 区域占用表，零第三方依赖 |
+| `rules/*.yaml` + `rules_loader.py` | 规则（配置） | 机器可读规则（设计规则/评分/布局）+ 零依赖 YAML 读取器；脚本直接读规则，Agent 用 `--get` 取值 |
+| `design-state.py` | 状态（续做） | 项目状态落盘：设计决策、锁定件、基线快照、方案分数、四道审批节点；`resume` 输出断点续做摘要 |
+| `run-log.py` | 归档（飞轮） | 运行存档（快照/配置/DRC/报告/日志）+ 失败签名汇总生成失败案例库，映射已有检查/修复脚本 |
+
+**基准测试集**（`tests/boards/`）收录 8 块代表性板：555 呼吸灯、Type-C 充电、LDO、Buck、MCU 最小系统、I2C 传感器、USB 转串口、双面板电源。每块板记录黄金网表、目标尺寸、预期 DRC=0 与指标基线；其中 555 呼吸灯板附真实 board.json 快照可直接跑。每次改提示词/脚本，跑一遍对比分数，判断改动是否真的变好。
+
+### 视觉复核（读图能力，感知层第二通道）
+
+几何脚本是尺子（量得准但看不出语义），渲染图是眼睛（看得出对错但量不准距离）——两者互补：
+
+- **标注图优先**：`python scripts/render-board.py board.json --out board.png`（纯标准库、零依赖）直接画出顶层红/底层蓝/通孔焊盘黄/过孔橙/飞线绿虚/DRC 红叉/锁定件青框/位号白字，并输出统计摘要；`--ascii` 输出区域占用表，宿主不支持读图时降级使用。客户端真实渲染用 `render-shot.js`（`getCurrentRenderedAreaImage` 落盘 PNG）。
+- **看图清单**：① 语义错误（连接器朝向、极性标记、丝印压焊盘/遮挡、器件出框贴边）→ ② 布局质量自评（分区、电源路径、密度、观感）→ ③ 走线观感（电源主干、绕远、粗细）→ ④ 交付前目检（丝印可读、极性可见、连接器朝向、装配无遮挡）。
+- **交叉验证防幻觉**：视觉结论必须用几何数据复核（如"位号压焊盘"→ 用坐标距离核实；"贴边"→ 用距板边数值核实），冲突时以几何为准。
+- **视觉回归**：改前改后成对存图（`shots/<board>-<stage>-<n>.png`），保留最近 3 轮，越改越差时能定位哪一轮开始坏的。
+- **触发点**：布局完成后、布线完成后、每次微调/重布前后、交付前、人工接管前后——按检查点出图，不是每改一个坐标都截。
+
+### 布局原语与自动布局（把"手填坐标"升级成真算法）
+
+手填坐标靠 LLM 空间想象力，不稳定。以下脚本把布局变成**可复算、可复现、尊重锁定件**的算法（全程只动 `primitiveLock=false` 的器件）：
+
+| 步骤 | 脚本 | 做什么 |
+| --- | --- | --- |
+| 1 | `place-block.js` | 模块模板（buck/ldo/usbc/xtal）：按锚点 IC 的引脚网络自动绑定角色器件（CIN/L/COUT/RFB/CC1/CC2/晶振电容）并摆到引脚旁 |
+| 2 | `place-near-pin.js` | 按引脚几何摆单件：锚点选 U 开头 IC + 电源网络优先，自动旋转让另一焊盘朝外，网格吸附 + 碰撞检测 |
+| 3 | `legalize.js` | 推开重叠：双未锁各推一半、一锁一未锁推未锁的、双锁只记 conflicts 交人工 |
+| 4 | `optimize-layout.py` | 连接度退火：HPWL×1 + 重叠×30 + 板边×20 + 去耦×8，锁定件固定锚点，输出坐标 JSON |
+| 5 | `apply-layout.js` | 读 layout-targets.json 批量写回 EDA（`onlyUnlocked` 保护锁定件） |
+
+**验证**：`node tests/test-layout-primitives.cjs`（mock EDA + 555 板真实数据，11 项断言）；`python scripts/optimize-layout.py tests/boards/555-breath/board.json` 看 HPWL 是否下降、重叠/板边/去耦违规是否归零。
+
+### 布线策略库（关键网络预布 → KEEP 重布 → 铺铜/缝合 → 丝印 → DRC 修复）
+
+自动布线只跑一次质量看运气。把布线拆成可组合、可单独验证、可回滚的策略步骤：
+
+| 步骤 | 脚本 | 做什么 |
+| --- | --- | --- |
+| 1 | `preroute.js` | 关键网络（电源主干/差分对/晶振）用 10mil 栅格 A* 预布成走线（避让其它网络焊盘/走线/过孔），再以 `KEEP` 模式 + `skipNets` 让引擎布其余网络；差分对 P 布完 N 平移同形路径，碰撞则整对交还自动布线 |
+| 2 | `pour-stitch.js` | 顶层/底层 GND 铺铜（`PCB_PrimitivePour.create` + `rebuildAllCopperRegions`）+ 板边缝合过孔（`viaType=SUTURE`，避开焊盘/已有过孔） |
+| 3 | `silkscreen-tidy.js` | 位号文本压焊盘时，按 上→下→左→右 挪到器件外框外侧；无位置返回 `no-fit` 交人工 |
+| 4 | `drc-fix.js` | DRC 展平分类：走线间距类删违规线（`maxDeletes` 上限）+ KEEP 重布 + 复检；器件出板边未锁定件朝板内挪；槽孔/丝印/非走线间距交人工；复检变差提示回滚 |
+
+> 泪滴（teardrop）在 JLCEDA CLI 中无 API，跳过或人工加；槽孔冲突（如 USB-C 定位槽）自动改风险高，默认交人工接管。
+
+**验证**：`node tests/test-routing-strategies.cjs`（mock EDA + 555 板真实数据，19 项断言）；`python tests/test-render-board.py`（渲染 12 项断言，含 PNG 落盘、ASCII 区域表、DRC 标记与 mm→mil 自动换算）。
+
+### 工程化与知识升级（规则配置 / 断点续做 / 失败案例库）
+
+闭环跑得久不能靠继续堆提示词，而是三件工程化基建，运行时数据默认落在工程目录 `.banshu/`：
+
+**① 规则从 Markdown 变成机器可读配置（`rules/*.yaml`）**
+
+| 文件 | 内容 | 读取方 |
+| --- | --- | --- |
+| `rules/design-rules.yaml` | 线宽-载流表、间距矩阵、过孔参数、去耦距离、布局约束、DFM 底线、网络命名约定 | `score-board.py`、`validate-deliverables.py`、`make-engine-config.js`（`--args`） |
+| `rules/scoring.yaml` | 体检各项权重与扣分阈值（权重之和即满分，默认 90） | `score-board.py`、`design-state.py`、`run-benchmarks.py` |
+| `rules/layout.yaml` | 退火成本权重、退火参数、网格/板边/去耦约束 | `optimize-layout.py` |
+
+- 零依赖加载器 `scripts/rules_loader.py`（纯标准库解析 YAML 子集），命令行 `python scripts/rules_loader.py --get design-rules.yaml decoupling.high_freq_max_mm` 可取单个值。
+- Markdown 只保留原理与案例，**数值由代码强制执行**；冲突优先级：Datasheet / 主控 Layout Guide > 板厂工艺能力表 > `rules/*.yaml`。
+- 改规则只改 YAML：`python tests/test-rules.py` → `python scripts/run-benchmarks.py tests/boards/` 看基准分数变化 → `design-state.py decide` 记决策。
+
+**② 项目状态与断点续做（`design-state.py` → `.banshu/design-state.json`）**
+
+- 记录：设计决策、锁定器件、基线快照（分数/指标 + `baselines/` 副本）、已尝试方案与分数、四道审批节点（原理图确认 → 布局确认 → 布线确认 → 导出确认）；当前阶段自动取「第一个未通过的节点」，全部通过为 `done`。
+- 常用命令：`init --project <名>`、`resume`（开工先看断点）、`decide`、`lock`、`baseline --board board.json`、`attempt --scheme <名> --score <分>`、`approve <node>` / `reject <node>`。
+- 多步操作尽量封装进单个脚本减少轮次消耗（`maxTurns` 已放宽到 80），`resume` 摘要本身就是压缩后的上下文。
+
+**③ 失败案例库与运行日志（`run-log.py` → `.banshu/runs/`）**
+
+- 每次运行 `start` 建 run 目录，`add --kind snapshot|engine-config|drc|report|job-log|netlist|image|note --file <path>` 归档，`finish --score <分> --verdict pass|fail --failure "<签名>"` 记录结论与失败签名。
+- `summarize` 生成 `failure-library.md/json`：按失败签名分类聚合（走线间距、板边、槽孔、丝印、去耦、courtyard、未布通、布局原语、布线配置、交付验收、未归类），每类给出**根因 + 已有自动检查/修复脚本 + 处置策略**；未匹配的进「待沉淀」。
+- 飞轮：高频失败 → 脚本检查（`score-board.py` / `validate-deliverables.py` + `FAILURE_TAXONOMY` 映射）→ 布局模板（`place-block.js`）→ 修复策略（`drc-fix.js` 等）→ 规则条目（`rules/*.yaml`）。
+
+**验证**：`python tests/test-rules.py`（21 项）、`python tests/test-design-state.py`（12 项）、`python tests/test-run-log.py`（10 项）。
 
 ## 人机协作与人工接管
 
@@ -141,6 +242,8 @@ const free   = comps.filter(c => !c.primitiveLock); // AI 只布局这些
 | EDA 客户端 | 嘉立创 EDA 专业版桌面客户端 **v4.1.70+**，推荐 **v4.1.118+** |
 | 发行版 | 大陆版 `lceda-pro`（[lceda.cn](https://lceda.cn/)）或国际版 `easyeda-pro`（[easyeda.com](https://easyeda.com/)），两者不可混用会话 |
 | 操作系统 | Windows、macOS、Linux（随包探测脚本均已支持，Windows 提供 PowerShell / CMD 包装） |
+| Python | Python 3（仅标准库；用于 `score-board.py` / `optimize-layout.py` / `design-state.py` / `run-log.py` / `render-board.py` / `validate-deliverables.py` / `run-benchmarks.py` / `rules_loader.py`；Windows 建议设置 `PYTHONUTF8=1`） |
+| Node.js | 可选；仅在运行 `tests/test-*.cjs` 回归测试时需要（`.js` 工具链脚本通过 `invoke --code-file` 在 EDA 内执行） |
 | 其他 | 无需额外预装 Skill；`easyeda-cli` 已随专家包自带 |
 
 > 说明：专家包封装的是「如何调用 CLI」的知识与脚本，CLI 本体无法随包分发。因此目标机器必须先自行安装嘉立创 EDA 专业版桌面客户端；板叔不会也不能替你下载安装。
@@ -241,32 +344,143 @@ bash scripts/detect-easyeda-cli.sh --text --doctor
 
 > 帮我设计一块 12V 输入、5V/2A 输出的降压板，用 Type-C 供电，带电源指示灯和 SWD 调试口，板子不超过 50×40 mm。
 
+## 版本与更新记录
+
+当前版本：**v1.1.0**（2026-12-28），与 `.codebuddy-plugin/plugin.json` 的 `version` 保持一致。
+
+### v1.1.0（2026-12-28）— 量化闭环、算法化布局布线与工程化底座
+
+#### 新增能力
+
+- **感知与视觉复核**
+  - `board-snapshot.js`：只读导出器件/焊盘/网络/走线/过孔/板框/槽孔/DRC 为 `board.json`。
+  - `render-board.py`：零第三方依赖把 `board.json` 渲染成标注图 PNG（顶层/底层/位号/飞线/DRC/锁定件），支持 `--ascii` 区域占用表与 `--json` 摘要。
+  - `render-shot.js`：调用客户端 `getCurrentRenderedAreaImage()` 把当前 PCB 渲染图落盘 PNG，用于视觉复核与改前改后回归。
+- **量化打分与多方案决策**
+  - `score-board.py`：按 `rules/scoring.yaml` 权重制评分（**默认满分 90**），输出未布通网络、去耦距离、courtyard 重叠、板边、DRC 分类、过孔数、走线长与 Markdown 报告。
+  - `make-engine-config.js`：从网表推导网络类（电源加粗/电流等级/差分对/层方向），生成 2–4 套布线配置候选。
+- **算法化布局（全程只动未锁定件）**
+  - `place-block.js`（buck/ldo/usbc/xtal 模块模板）、`place-near-pin.js`（按引脚几何贴脚摆放）、`legalize.js`（碰撞检测 + 推开重叠）。
+  - `optimize-layout.py`（连接度退火：HPWL + 重叠 + 板边 + 去耦，读取 `rules/layout.yaml`）与 `apply-layout.js`（坐标批量写回 EDA）。
+- **布线策略库**
+  - `preroute.js`（10mil 栅格 A* 预布电源主干/差分对/晶振，再以 KEEP + `skipNets` 重布其余网络）、`pour-stitch.js`（顶层/底层 GND 铺铜 + 重建覆铜 + 板边缝合过孔）、`silkscreen-tidy.js`（位号避让焊盘）、`drc-fix.js`（走线间距删线重布、器件出板边挪件；槽孔等高风险交人工）。
+- **验证与回归**
+  - `validate-deliverables.py`：交付前验收 Gerber 八层齐全、PTH/NPTH 钻孔分开、板框闭合、BOM 含 LCSC 编号、器件数一致。
+  - `run-benchmarks.py`：批量跑基准板并对比基线分数。
+  - 基准测试集 `tests/boards/`：8 块代表性板（555 呼吸灯、Type-C 充电、LDO、Buck、MCU 最小系统、I2C 传感器、USB 转串口、双面板电源）；每块含 `spec.json`，其中 555 呼吸灯附真实 `board.json` 快照可直接跑。
+  - 6 个回归测试脚本（共 85 项断言）：`test-rules.py`（21 项）、`test-design-state.py`（12 项）、`test-run-log.py`（10 项）、`test-render-board.py`（12 项）、`test-layout-primitives.cjs`（11 项）、`test-routing-strategies.cjs`（19 项）。
+- **工程化底座**
+  - 机器可读规则 `rules/design-rules.yaml`、`rules/scoring.yaml`、`rules/layout.yaml` + 零依赖读取器 `scripts/rules_loader.py`（纯标准库 YAML 子集）。
+  - `design-state.py`：设计决策、锁定件、基线快照、方案分数、四道审批节点（原理图 → 布局 → 布线 → 导出）落盘 `.banshu/design-state.json`，支持 `resume` 断点续做。
+  - `run-log.py`：运行存档（快照/配置/DRC/报告/日志）与失败签名聚合生成 `failure-library.md/json`，把高频失败映射到已有检查/修复脚本。
+  - `.gitignore` 新增忽略运行时目录 `.banshu/` 与基准测试默认输出 `tests/boards/_last_benchmark.json`。
+- **知识库与提示词**
+  - `agents/pcb-design-expert.md`：布线规则由 8 条扩展到 **22 条（四层：操作/质量/信号/收口）**，新增感知-决策-执行-验证闭环、布局原语、布线策略、视觉复核与人工接管规范，`maxTurns` 放宽到 80。
+  - 新增第四套知识库 `skills/easyeda-cli/layout-techniques-reference.md`《PCB 器件布局与 Layout 技巧手册》v1.0（11 章 + 3 附录）；`skills/easyeda-cli/SKILL.md` 新增第 7 节工具链脚本说明（含使用要点与回归命令）。
+
+#### 修复与一致性
+
+- 统一评分口径：修正 `rules/README.md` 中「体检 100 分制」为「权重制，权重之和即满分（默认 90）」，与 `scoring.yaml`、脚本和 README 一致。
+- 修复 4 个 Python 回归测试在 Windows 默认 GBK 控制台打印中文/`✓`/`✗` 时的 `UnicodeEncodeError`，统一以 UTF-8 输出并让子进程启用 UTF-8 模式。
+- 校正 README 视觉复核「看图清单」对 ④ 交付前目检的表述。
+
+#### 升级注意与兼容性
+
+- 插件版本由 **1.0.0 → 1.1.0**；新增能力为增量，原有 `easyeda-cli` 探测、原理图、PCB 作业与导出流程不变。
+- 首次使用新脚本会在工程目录生成 `.banshu/`（`design-state.json`、`baselines/`、`runs/`、`failure-library.*`）；升级或续做时请保留该目录，不要删除（已加入 `.gitignore`）。
+- 评分采用权重制，当前默认权重合计 **90**（未布通 20 / 过孔 15 / 去耦 15 / courtyard 10 / 板边 10 / DRC 20）。v1.0.0 没有体检分，基线分数自 v1.1.0 起建立；若想改成百分制，请调整 `rules/scoring.yaml` 权重并记录决策，旧基线仅在同一规则版本下可直接比较。
+- `drc-fix.js` 自动修复范围仅限走线间距（删线重布）与器件出板边两类；槽孔/禁布区冲突、非走线间距、丝印类默认交人工接管；泪滴（teardrop）在 CLI 中无 API，需人工添加。
+
+#### 回归验证（v1.1.0）
+
+以下 6 个测试在 v1.1.0 全部通过（共 85 项断言）：
+
+```bash
+python tests/test-rules.py
+python tests/test-design-state.py
+python tests/test-run-log.py
+python tests/test-render-board.py
+node tests/test-layout-primitives.cjs
+node tests/test-routing-strategies.cjs
+```
+
+另验证 `python scripts/rules_loader.py --get ...` 与 `python scripts/run-benchmarks.py tests/boards/` 可正常运行（555 呼吸灯基准板体检 55.0/90）。
+
+### v1.0.0（2026-12-28）— 初始版本
+
+- 首个公开版本：`easyeda-cli` 自包含 Skill + 客户端探测脚本，支持从需求/选型、原理图、PCB 布局布线、DRC 到 Gerber/BOM 导出的全流程。
+- 内置 8 条布线优化规则与 3 套工程知识库（《PCB 设计规则知识库》《PCB 器件布局规则及注意事项》《硬件设计规范手册》v2.0），默认人机协作布局与「盲试不过三」人工接管机制。
+
 ## 仓库结构
 
 ```text
 Banshu-PCBAgent/
 ├── .codebuddy-plugin/
 │   └── plugin.json                       # 专家包元数据（名称、展示信息、挂载的 agent 与 skill）
-├── .gitignore                            # Git 忽略规则（注册标记、打包产物、系统与编辑器文件）
+├── .gitignore                            # Git 忽略规则（注册标记、打包产物、系统与编辑器文件、.banshu/ 运行时数据）
 ├── .gitattributes                        # 换行符规范（Shell 脚本强制 LF）
 ├── agents/
 │   └── pcb-design-expert.md              # 板叔主提示词：能力、布线/布局规则、协作流程、接管机制、输出规范
+├── rules/                                # 机器可读规则配置（脚本直接读取，数值唯一来源）
+│   ├── design-rules.yaml                 # 线宽-载流表、间距矩阵、过孔、去耦距离、布局约束、DFM 底线、网络约定
+│   ├── scoring.yaml                      # 体检评分权重与扣分阈值（权重之和即满分，默认 90）
+│   ├── layout.yaml                       # 布局退火成本权重、退火参数与约束
+│   └── README.md                         # 规则说明、优先级、读取方式与改规则流程
 ├── skills/
 │   └── easyeda-cli/
 │       ├── SKILL.md                        # JLCEDA Pro CLI 操作手册
 │       ├── design-rules-reference.md       # 《PCB 设计规则知识库》
 │       ├── placement-rules-reference.md    # 《PCB 器件布局规则及注意事项》
+│       ├── layout-techniques-reference.md  # 《PCB 器件布局与 Layout 技巧手册》
 │       └── hardware-design-handbook-reference.md  # 《硬件设计规范手册》v2.0
 ├── scripts/
 │   ├── detect-easyeda-cli.sh             # 客户端探测脚本（Bash / Git Bash）
 │   ├── detect-easyeda-cli.ps1            # 客户端探测脚本（PowerShell）
 │   ├── detect-easyeda-cli.cmd            # Windows CMD 包装
-│   └── collab-layout-template.js         # 人机协作布局脚本模板（只移动未锁定器件）
+│   ├── collab-layout-template.js         # 人机协作布局脚本模板（只移动未锁定器件）
+│   ├── board-snapshot.js                 # 板子体检：导出器件/网络/走线/过孔/板框/DRC 为 JSON
+│   ├── score-board.py                    # 体检评分器：消费快照，产出权重制报告（默认满分 90）
+│   ├── make-engine-config.js             # 从网表自动推导网络类 + 生成多套布线配置
+│   ├── validate-deliverables.py          # 交付验收：Gerber/BOM/网表完整性检查
+│   ├── run-benchmarks.py                 # 批量跑基准板，对比分数做回归
+│   ├── render-shot.js                    # 截图：把 PCB 渲染图落盘 PNG，供读图做视觉复核/回归
+│   ├── render-board.py                   # 标注图：board.json → PNG（顶层/底层/位号/飞线/DRC）+ ASCII 区域表
+│   ├── place-block.js                    # 模块模板布局（buck/ldo/usbc/xtal）
+│   ├── place-near-pin.js                 # 按引脚几何摆小器件（去耦/分压/限流）
+│   ├── legalize.js                       # 碰撞检测 + 推开重叠（只动未锁定件）
+│   ├── optimize-layout.py                # 连接度退火布局优化（HPWL+去耦+重叠+板边）
+│   ├── apply-layout.js                   # 应用 layout-targets.json 坐标（只动未锁定件）
+│   ├── preroute.js                       # 关键网络预布（A* 栅格）+ KEEP 模式重布其余网络
+│   ├── pour-stitch.js                    # GND 铺铜 + 重建覆铜 + 板边缝合过孔
+│   ├── silkscreen-tidy.js                # 位号压焊盘时挪到器件外侧
+│   ├── drc-fix.js                        # DRC 分类修复（走线间距/板边/槽孔交人工）
+│   ├── rules_loader.py                   # 零依赖 YAML 子集解析器 + 规则读取（--get/--list）
+│   ├── design-state.py                   # 项目状态与断点续做（决策/锁定件/基线/方案分数/审批节点）
+│   └── run-log.py                        # 运行存档 + 失败案例库（start/add/finish/list/summarize）
+├── tests/
+│   ├── test-layout-primitives.cjs        # 布局原语回归测试（mock EDA + 555 板数据，11 项）
+│   ├── test-routing-strategies.cjs       # 布线策略回归测试（mock EDA + 555 板数据，19 项）
+│   ├── test-render-board.py              # 标注图渲染回归测试（12 项）
+│   ├── test-rules.py                     # 规则 YAML 解析与脚本接入回归（21 项）
+│   ├── test-design-state.py              # 项目状态/审批流转/断点续做回归（12 项）
+│   ├── test-run-log.py                   # 运行存档与失败案例库回归（10 项）
+│   └── boards/                           # 基准测试集：8 块代表性板（黄金网表 + 目标指标）
+│       ├── README.md                     # 基准板清单、黄金网表与指标基线定义
+│       ├── 555-breath/                   # 555 呼吸灯（黄金基准，含真实 board.json）
+│       ├── typec-charge/                 # Type-C 充电
+│       ├── ldo/                          # LDO 稳压
+│       ├── buck/                         # Buck 降压
+│       ├── mcu-minimal/                  # MCU 最小系统
+│       ├── i2c-sensor/                   # I2C 传感器
+│       ├── usb-uart/                     # USB 转串口
+│       └── dual-power/                   # 双面板电源
 ├── avatars/
 │   └── expert.png                        # 专家头像
 ├── LICENSE                               # MIT 开源协议
 └── README.md
 ```
+
+> 运行时目录 `.banshu/`（设计状态、基线快照、运行存档与失败案例库）由脚本在工程目录下自动生成，已被 `.gitignore` 忽略；需要断点续做时请保留，不要删除。
 
 ## 常见问题
 
@@ -303,7 +517,7 @@ Banshu-PCBAgent/
 <details>
 <summary><b>无头模式下为什么导不出 3D 渲染图？</b></summary>
 
-无头会话无法导出光追 3D 渲染（`exportImage` 返回 `null`）。可用 2D 渲染图（`getCurrentRenderedAreaImage`）或 Gerber 解析做视觉确认，或直接在 EDA 客户端里查看。
+无头会话无法导出光追 3D 渲染（`exportImage` 返回 `null`）。可用 `render-board.py`（`board.json` → 标注图 PNG，零依赖，带位号/网络/飞线/DRC）或 `render-shot.js`（`getCurrentRenderedAreaImage` 落盘 PNG，客户端真实渲染）做视觉复核与回归，或直接在 EDA 客户端里查看。
 </details>
 
 <details>
@@ -312,12 +526,32 @@ Banshu-PCBAgent/
 CLI 命令与 API 会随客户端版本变化。板叔以已安装客户端的 `--help` 与 `doc` 输出为权威来源，写脚本前会先查询本地客户端定义，而不是死记文档。
 </details>
 
+<details>
+<summary><b>想改线宽/去耦距离/评分权重，要改脚本吗？</b></summary>
+
+不用。数值规则都在 `rules/*.yaml`：`design-rules.yaml`（线宽载流/间距/去耦/DFM）、`scoring.yaml`（体检权重阈值）、`layout.yaml`（退火权重与约束）。脚本启动时自动读取；改完跑 `python tests/test-rules.py` 与 `python scripts/run-benchmarks.py tests/boards/` 确认没有回归，并用 `design-state.py decide` 记一条决策。`make-engine-config.js` 在 EDA 内无法读文件，默认值已同步，需要覆盖时用 `invoke --args '{"rules":{"widthPower":24}}'` 传入。
+</details>
+
+<details>
+<summary><b>中途关掉对话/上下文太长，怎么接着做？</b></summary>
+
+项目状态落在工程目录 `.banshu/design-state.json`：设计决策、锁定件、基线分数与快照副本、已尝试方案、四道审批节点（原理图 → 布局 → 布线 → 导出）。下次开工先跑 `python scripts/design-state.py resume`，它会告诉你当前阶段、最新基线、最佳方案和下一步该做什么。运行时目录 `.banshu/` 不要删。
+</details>
+
+<details>
+<summary><b>失败案例库怎么积累、怎么用？</b></summary>
+
+每次运行 `run-log.py start/add/finish` 把快照、engineConfig、DRC、报告、作业日志归档，并在 `finish --failure "<签名>"` 记下失败签名；`run-log.py summarize` 按类别聚合生成 `failure-library.md/json`，每类给出根因、已有检查/修复脚本与处置策略，未匹配的进「待沉淀」。高频失败随后被转成脚本检查、布局模板、修复策略或 `rules/*.yaml` 条目。
+</details>
+
 ## 已知限制与免责声明
 
 - **需要本机桌面客户端**：本专家不是纯云端服务，必须配合已安装的嘉立创 EDA 专业版桌面客户端使用。
 - **复杂板仍需工程师主导**：无头环境下 Agent 看不到真实画布，复杂布局默认走人机协作；高速接口阻抗、叠层设计、HDI 与安规隔离等，请按原厂 Layout Guide 和板厂工艺能力表人工复核。
 - **投板前请务必人工审核**：AI 生成的设计可能出错。量产或打样前，请人工复核原理图、封装、位号、DRC、载流、阻抗及安规要求；本项目不替代专业硬件工程师的评审与签核，不对因直接投板造成的损失负责。
 - **版本差异**：CLI 的 API、枚举与导出行为可能随嘉立创 EDA 专业版更新而变化，请以当前客户端实际输出为准。
+- **自动修复范围有限**：`drc-fix.js` 只自动修走线间距（删线重布）与器件出板边两类；槽孔/禁布区冲突、非走线间距、丝印类默认交人工接管；泪滴（teardrop）在 CLI 中无 API，需人工添加。
+- **规则解析器是 YAML 子集**：`rules_loader.py` 为零依赖只支持 `rules/*.yaml` 用到的 YAML 子集（嵌套映射、列表、行内 `[]`/`{}`、引号/数字/布尔/注释、`|`/`>` 块），不支持锚点、多文档、标签等高级特性；运行时状态与日志默认写在工程目录 `.banshu/`。
 
 ## 参与贡献
 
@@ -325,6 +559,7 @@ CLI 命令与 API 会随客户端版本变化。板叔以已安装客户端的 `
 
 - 报告问题时请附上：WorkBuddy 版本、嘉立创 EDA 专业版版本与发行版、探测脚本输出（注意脱敏本地路径）、复现步骤、期望结果与实际结果。
 - 改进提示词、布线规则或知识库时，请保持 `agents/pcb-design-expert.md` 与 `skills/easyeda-cli/` 下参考文档一致，并用 WorkBuddy「专家管理」技能提供的 `validate_expert.py` 校验后再提交。
+- 改动脚本、规则或提示词后，请跑通「版本与更新记录」中的 6 个回归测试；涉及规则数值时还要跑 `python scripts/run-benchmarks.py tests/boards/` 对比基准分数。
 - 新增脚本或知识库时沿用现有目录结构，文档内 Windows 路径统一使用正斜杠，便于跨平台。
 
 ## 许可

@@ -1,0 +1,22 @@
+{
+  "board": "Buck 降压板",
+  "type": "电源",
+  "layers": 2,
+  "targetSize": "≤20×20mm",
+  "goldenNetlist": ["VIN", "VOUT", "GND", "SW", "FB", "EN", "BST"],
+  "expectedComponents": 10,
+  "keyDevices": ["Buck IC", "电感", "续流二极管", "输入电容", "输出电容", "FB分压电阻×2", "BST电容", "连接器"],
+  "keyConstraints": [
+    "SW 节点铜皮最小（最强辐射点）",
+    "电感下方禁走线",
+    "FB 从输出电容焊盘取、远离电感",
+    "输入电容与 VIN/PGND 直连成一块铜"
+  ],
+  "targetMetrics": {
+    "drc": 0,
+    "unrouted": 0,
+    "decouplingRate": 1.0,
+    "courtyardOverlap": 0,
+    "edgeOkRate": 1.0
+  }
+}

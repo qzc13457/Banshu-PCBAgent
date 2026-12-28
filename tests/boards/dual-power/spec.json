@@ -1,0 +1,21 @@
+{
+  "board": "双面板电源板",
+  "type": "电源+功率",
+  "layers": 2,
+  "targetSize": "≤50×40mm",
+  "goldenNetlist": ["VIN", "GND", "VOUT", "VCC1", "VCC2", "VCC3", "VCC4", "VCC5", "VCC6", "VCC7"],
+  "expectedComponents": 14,
+  "keyDevices": ["整流桥", "大电解电容×2", "稳压IC", "散热器", "连接器", "大电流路径"],
+  "keyConstraints": [
+    "大电流路径用铺铜 + 多过孔（≥4个 Ø0.3mm）",
+    "电解电容远离热源",
+    "功率地与信号地单点连接"
+  ],
+  "targetMetrics": {
+    "drc": 0,
+    "unrouted": 0,
+    "decouplingRate": 1.0,
+    "courtyardOverlap": 0,
+    "edgeOkRate": 1.0
+  }
+}

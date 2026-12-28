@@ -1,0 +1,21 @@
+{
+  "board": "USB 转串口板",
+  "type": "数字",
+  "layers": 2,
+  "targetSize": "≤20×15mm",
+  "goldenNetlist": ["VBUS", "GND", "D+", "D-", "TXD", "RXD", "VCC"],
+  "expectedComponents": 8,
+  "keyDevices": ["转串口IC", "USB座", "晶振", "负载电容×2", "去耦电容", "连接器", "ESD二极管"],
+  "keyConstraints": [
+    "D+/D- 差分 90Ω、等长、间距恒定",
+    "晶振紧贴 IC",
+    "ESD 紧贴 USB 座"
+  ],
+  "targetMetrics": {
+    "drc": 0,
+    "unrouted": 0,
+    "decouplingRate": 1.0,
+    "courtyardOverlap": 0,
+    "edgeOkRate": 1.0
+  }
+}

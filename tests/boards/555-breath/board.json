@@ -1,0 +1,1096 @@
+{
+  "project": {
+    "name": "锂电池555呼吸灯板"
+  },
+  "components": [
+    {
+      "designator": "C1",
+      "footprint": "C0603",
+      "x": 1104.3128,
+      "y": -778.1372,
+      "rotation": 90,
+      "primitiveLock": false
+    },
+    {
+      "designator": "C2",
+      "footprint": "C0603",
+      "x": 1189.9088,
+      "y": -778.1372,
+      "rotation": 90,
+      "primitiveLock": false
+    },
+    {
+      "designator": "C3",
+      "footprint": "C0603",
+      "x": 1018.7169,
+      "y": -778.1372,
+      "rotation": 90,
+      "primitiveLock": false
+    },
+    {
+      "designator": "D1",
+      "footprint": "LED0805-RD_RED",
+      "x": 700.5268,
+      "y": -384.9632,
+      "rotation": 90,
+      "primitiveLock": false
+    },
+    {
+      "designator": "D2",
+      "footprint": "LED0603-FD_BLUE",
+      "x": 542.2989,
+      "y": -762.7241000000001,
+      "rotation": 270,
+      "primitiveLock": false
+    },
+    {
+      "designator": "J1",
+      "footprint": "USB-C-SMD_TYPE-C-16PIN",
+      "x": 1233.5483,
+      "y": -1018.4095,
+      "rotation": 0,
+      "primitiveLock": false
+    },
+    {
+      "designator": "J2",
+      "footprint": "HDR-TH_2P-P2.54-V-M",
+      "x": 1054.6853,
+      "y": -262.6543,
+      "rotation": 90,
+      "primitiveLock": false
+    },
+    {
+      "designator": "R1",
+      "footprint": "R0603",
+      "x": 652.4689,
+      "y": -524.4381,
+      "rotation": 0,
+      "primitiveLock": false
+    },
+    {
+      "designator": "R2",
+      "footprint": "R0603",
+      "x": 652.4689,
+      "y": -602.1391,
+      "rotation": 0,
+      "primitiveLock": false
+    },
+    {
+      "designator": "R3",
+      "footprint": "R0603",
+      "x": 652.4689,
+      "y": -912.9431999999999,
+      "rotation": 0,
+      "primitiveLock": false
+    },
+    {
+      "designator": "R5",
+      "footprint": "R0603",
+      "x": 652.4689,
+      "y": -835.2422,
+      "rotation": 0,
+      "primitiveLock": false
+    },
+    {
+      "designator": "R6",
+      "footprint": "R0603",
+      "x": 652.4689,
+      "y": -757.5412,
+      "rotation": 0,
+      "primitiveLock": false
+    },
+    {
+      "designator": "R7",
+      "footprint": "R0603",
+      "x": 652.4689,
+      "y": -679.8402,
+      "rotation": 180,
+      "primitiveLock": false
+    },
+    {
+      "designator": "U1",
+      "footprint": "ESOP-8_L4.9-W3.9-P1.27-LS6.0-BL-EP",
+      "x": 860.6749,
+      "y": -693.8212999999998,
+      "rotation": 0,
+      "primitiveLock": false
+    },
+    {
+      "designator": "U2",
+      "footprint": "SOP-8_L5.0-W4.0-P1.27-LS6.0-BL",
+      "x": 878.5433,
+      "y": -386.9753,
+      "rotation": 0,
+      "primitiveLock": false
+    }
+  ],
+  "componentCount": 15,
+  "pads": [
+    {
+      "designator": "C1",
+      "padNumber": "2",
+      "net": "VBUS",
+      "x": 1104.3,
+      "y": -750.6,
+      "w": 0,
+      "h": 0,
+      "shape": null,
+      "layer": 1
+    },
+    {
+      "designator": "C1",
+      "padNumber": "1",
+      "net": "GND",
+      "x": 1104.3,
+      "y": -805.7,
+      "w": 0,
+      "h": 0,
+      "shape": null,
+      "layer": 1
+    },
+    {
+      "designator": "C2",
+      "padNumber": "2",
+      "net": "CONT",
+      "x": 1189.9,
+      "y": -750.6,
+      "w": 0,
+      "h": 0,
+      "shape": null,
+      "layer": 1
+    },
+    {
+      "designator": "C2",
+      "padNumber": "1",
+      "net": "GND",
+      "x": 1189.9,
+      "y": -805.7,
+      "w": 0,
+      "h": 0,
+      "shape": null,
+      "layer": 1
+    },
+    {
+      "designator": "C3",
+      "padNumber": "2",
+      "net": "THRES",
+      "x": 1018.7,
+      "y": -750.6,
+      "w": 0,
+      "h": 0,
+      "shape": null,
+      "layer": 1
+    },
+    {
+      "designator": "C3",
+      "padNumber": "1",
+      "net": "GND",
+      "x": 1018.7,
+      "y": -805.7,
+      "w": 0,
+      "h": 0,
+      "shape": null,
+      "layer": 1
+    },
+    {
+      "designator": "D1",
+      "padNumber": "2",
+      "net": "VBUS",
+      "x": 700.5,
+      "y": -345.6,
+      "w": 0,
+      "h": 0,
+      "shape": null,
+      "layer": 1
+    },
+    {
+      "designator": "D1",
+      "padNumber": "1",
+      "net": "CHRG",
+      "x": 700.5,
+      "y": -424.3,
+      "w": 0,
+      "h": 0,
+      "shape": null,
+      "layer": 1
+    },
+    {
+      "designator": "D2",
+      "padNumber": "2",
+      "net": "LED",
+      "x": 542.3,
+      "y": -791.1,
+      "w": 0,
+      "h": 0,
+      "shape": null,
+      "layer": 1
+    },
+    {
+      "designator": "D2",
+      "padNumber": "1",
+      "net": "GND",
+      "x": 542.3,
+      "y": -734.4,
+      "w": 0,
+      "h": 0,
+      "shape": null,
+      "layer": 1
+    },
+    {
+      "designator": "J1",
+      "padNumber": "A1B12",
+      "net": "GND",
+      "x": 1106.6,
+      "y": -918.1,
+      "w": 0,
+      "h": 0,
+      "shape": null,
+      "layer": 1
+    },
+    {
+      "designator": "J1",
+      "padNumber": "B1A12",
+      "net": "GND",
+      "x": 1360.5,
+      "y": -918.1,
+      "w": 0,
+      "h": 0,
+      "shape": null,
+      "layer": 1
+    },
+    {
+      "designator": "J1",
+      "padNumber": "A4B9",
+      "net": "VBUS",
+      "x": 1136.7,
+      "y": -918.1,
+      "w": 0,
+      "h": 0,
+      "shape": null,
+      "layer": 1
+    },
+    {
+      "designator": "J1",
+      "padNumber": "B4A9",
+      "net": "VBUS",
+      "x": 1330.4,
+      "y": -918.1,
+      "w": 0,
+      "h": 0,
+      "shape": null,
+      "layer": 1
+    },
+    {
+      "designator": "J1",
+      "padNumber": "B8",
+      "net": "",
+      "x": 1164.6,
+      "y": -918.1,
+      "w": 0,
+      "h": 0,
+      "shape": null,
+      "layer": 1
+    },
+    {
+      "designator": "J1",
+      "padNumber": "A5",
+      "net": "CC1",
+      "x": 1184.3,
+      "y": -918.1,
+      "w": 0,
+      "h": 0,
+      "shape": null,
+      "layer": 1
+    },
+    {
+      "designator": "J1",
+      "padNumber": "B7",
+      "net": "",
+      "x": 1204,
+      "y": -918.1,
+      "w": 0,
+      "h": 0,
+      "shape": null,
+      "layer": 1
+    },
+    {
+      "designator": "J1",
+      "padNumber": "A6",
+      "net": "",
+      "x": 1223.7,
+      "y": -918.1,
+      "w": 0,
+      "h": 0,
+      "shape": null,
+      "layer": 1
+    },
+    {
+      "designator": "J1",
+      "padNumber": "B5",
+      "net": "CC2",
+      "x": 1302.4,
+      "y": -918.1,
+      "w": 0,
+      "h": 0,
+      "shape": null,
+      "layer": 1
+    },
+    {
+      "designator": "J1",
+      "padNumber": "A8",
+      "net": "",
+      "x": 1282.8,
+      "y": -918.1,
+      "w": 0,
+      "h": 0,
+      "shape": null,
+      "layer": 1
+    },
+    {
+      "designator": "J1",
+      "padNumber": "B6",
+      "net": "",
+      "x": 1263.1,
+      "y": -918.1,
+      "w": 0,
+      "h": 0,
+      "shape": null,
+      "layer": 1
+    },
+    {
+      "designator": "J1",
+      "padNumber": "A7",
+      "net": "",
+      "x": 1243.4,
+      "y": -918.1,
+      "w": 0,
+      "h": 0,
+      "shape": null,
+      "layer": 1
+    },
+    {
+      "designator": "J1",
+      "padNumber": "8",
+      "net": "",
+      "x": 1033.9,
+      "y": -954.1,
+      "w": 0,
+      "h": 0,
+      "shape": null,
+      "layer": 1
+    },
+    {
+      "designator": "J1",
+      "padNumber": "9",
+      "net": "",
+      "x": 1433.2,
+      "y": -954.1,
+      "w": 0,
+      "h": 0,
+      "shape": null,
+      "layer": 1
+    },
+    {
+      "designator": "J1",
+      "padNumber": "10",
+      "net": "",
+      "x": 1033.9,
+      "y": -1118.7,
+      "w": 0,
+      "h": 0,
+      "shape": null,
+      "layer": 1
+    },
+    {
+      "designator": "J1",
+      "padNumber": "11",
+      "net": "",
+      "x": 1433.2,
+      "y": -1118.7,
+      "w": 0,
+      "h": 0,
+      "shape": null,
+      "layer": 1
+    },
+    {
+      "designator": "J2",
+      "padNumber": "1",
+      "net": "BAT+",
+      "x": 1054.7,
+      "y": -312.7,
+      "w": 0,
+      "h": 0,
+      "shape": null,
+      "layer": 12
+    },
+    {
+      "designator": "J2",
+      "padNumber": "2",
+      "net": "GND",
+      "x": 1054.7,
+      "y": -212.7,
+      "w": 0,
+      "h": 0,
+      "shape": null,
+      "layer": 12
+    },
+    {
+      "designator": "R1",
+      "padNumber": "2",
+      "net": "PROG",
+      "x": 682.1,
+      "y": -524.4,
+      "w": 0,
+      "h": 0,
+      "shape": null,
+      "layer": 1
+    },
+    {
+      "designator": "R1",
+      "padNumber": "1",
+      "net": "GND",
+      "x": 622.8,
+      "y": -524.4,
+      "w": 0,
+      "h": 0,
+      "shape": null,
+      "layer": 1
+    },
+    {
+      "designator": "R2",
+      "padNumber": "2",
+      "net": "DISCH",
+      "x": 682.1,
+      "y": -602.1,
+      "w": 0,
+      "h": 0,
+      "shape": null,
+      "layer": 1
+    },
+    {
+      "designator": "R2",
+      "padNumber": "1",
+      "net": "BAT+",
+      "x": 622.8,
+      "y": -602.1,
+      "w": 0,
+      "h": 0,
+      "shape": null,
+      "layer": 1
+    },
+    {
+      "designator": "R3",
+      "padNumber": "2",
+      "net": "CC1",
+      "x": 682.1,
+      "y": -912.9,
+      "w": 0,
+      "h": 0,
+      "shape": null,
+      "layer": 1
+    },
+    {
+      "designator": "R3",
+      "padNumber": "1",
+      "net": "GND",
+      "x": 622.8,
+      "y": -912.9,
+      "w": 0,
+      "h": 0,
+      "shape": null,
+      "layer": 1
+    },
+    {
+      "designator": "R5",
+      "padNumber": "2",
+      "net": "DISCH",
+      "x": 682.1,
+      "y": -835.2,
+      "w": 0,
+      "h": 0,
+      "shape": null,
+      "layer": 1
+    },
+    {
+      "designator": "R5",
+      "padNumber": "1",
+      "net": "THRES",
+      "x": 622.8,
+      "y": -835.2,
+      "w": 0,
+      "h": 0,
+      "shape": null,
+      "layer": 1
+    },
+    {
+      "designator": "R6",
+      "padNumber": "2",
+      "net": "LED",
+      "x": 682.1,
+      "y": -757.5,
+      "w": 0,
+      "h": 0,
+      "shape": null,
+      "layer": 1
+    },
+    {
+      "designator": "R6",
+      "padNumber": "1",
+      "net": "OUT",
+      "x": 622.8,
+      "y": -757.5,
+      "w": 0,
+      "h": 0,
+      "shape": null,
+      "layer": 1
+    },
+    {
+      "designator": "R7",
+      "padNumber": "2",
+      "net": "CC2",
+      "x": 622.8,
+      "y": -679.8,
+      "w": 0,
+      "h": 0,
+      "shape": null,
+      "layer": 1
+    },
+    {
+      "designator": "R7",
+      "padNumber": "1",
+      "net": "GND",
+      "x": 682.1,
+      "y": -679.8,
+      "w": 0,
+      "h": 0,
+      "shape": null,
+      "layer": 1
+    },
+    {
+      "designator": "U1",
+      "padNumber": "1",
+      "net": "GND",
+      "x": 785.7,
+      "y": -808.3,
+      "w": 0,
+      "h": 0,
+      "shape": null,
+      "layer": 1
+    },
+    {
+      "designator": "U1",
+      "padNumber": "2",
+      "net": "PROG",
+      "x": 835.7,
+      "y": -808.3,
+      "w": 0,
+      "h": 0,
+      "shape": null,
+      "layer": 1
+    },
+    {
+      "designator": "U1",
+      "padNumber": "3",
+      "net": "GND",
+      "x": 885.7,
+      "y": -808.3,
+      "w": 0,
+      "h": 0,
+      "shape": null,
+      "layer": 1
+    },
+    {
+      "designator": "U1",
+      "padNumber": "4",
+      "net": "VBUS",
+      "x": 935.7,
+      "y": -808.3,
+      "w": 0,
+      "h": 0,
+      "shape": null,
+      "layer": 1
+    },
+    {
+      "designator": "U1",
+      "padNumber": "5",
+      "net": "BAT+",
+      "x": 935.7,
+      "y": -579.3,
+      "w": 0,
+      "h": 0,
+      "shape": null,
+      "layer": 1
+    },
+    {
+      "designator": "U1",
+      "padNumber": "6",
+      "net": "",
+      "x": 885.7,
+      "y": -579.3,
+      "w": 0,
+      "h": 0,
+      "shape": null,
+      "layer": 1
+    },
+    {
+      "designator": "U1",
+      "padNumber": "7",
+      "net": "CHRG",
+      "x": 835.7,
+      "y": -579.3,
+      "w": 0,
+      "h": 0,
+      "shape": null,
+      "layer": 1
+    },
+    {
+      "designator": "U1",
+      "padNumber": "8",
+      "net": "VBUS",
+      "x": 785.7,
+      "y": -579.3,
+      "w": 0,
+      "h": 0,
+      "shape": null,
+      "layer": 1
+    },
+    {
+      "designator": "U1",
+      "padNumber": "9",
+      "net": "",
+      "x": 860.7,
+      "y": -693.8,
+      "w": 0,
+      "h": 0,
+      "shape": null,
+      "layer": 1
+    },
+    {
+      "designator": "U2",
+      "padNumber": "1",
+      "net": "GND",
+      "x": 803.5,
+      "y": -495.9,
+      "w": 0,
+      "h": 0,
+      "shape": null,
+      "layer": 1
+    },
+    {
+      "designator": "U2",
+      "padNumber": "2",
+      "net": "THRES",
+      "x": 853.5,
+      "y": -495.9,
+      "w": 0,
+      "h": 0,
+      "shape": null,
+      "layer": 1
+    },
+    {
+      "designator": "U2",
+      "padNumber": "3",
+      "net": "OUT",
+      "x": 903.5,
+      "y": -495.9,
+      "w": 0,
+      "h": 0,
+      "shape": null,
+      "layer": 1
+    },
+    {
+      "designator": "U2",
+      "padNumber": "4",
+      "net": "BAT+",
+      "x": 953.5,
+      "y": -495.9,
+      "w": 0,
+      "h": 0,
+      "shape": null,
+      "layer": 1
+    },
+    {
+      "designator": "U2",
+      "padNumber": "8",
+      "net": "BAT+",
+      "x": 803.5,
+      "y": -278,
+      "w": 0,
+      "h": 0,
+      "shape": null,
+      "layer": 1
+    },
+    {
+      "designator": "U2",
+      "padNumber": "7",
+      "net": "DISCH",
+      "x": 853.5,
+      "y": -278,
+      "w": 0,
+      "h": 0,
+      "shape": null,
+      "layer": 1
+    },
+    {
+      "designator": "U2",
+      "padNumber": "6",
+      "net": "THRES",
+      "x": 903.5,
+      "y": -278,
+      "w": 0,
+      "h": 0,
+      "shape": null,
+      "layer": 1
+    },
+    {
+      "designator": "U2",
+      "padNumber": "5",
+      "net": "CONT",
+      "x": 953.5,
+      "y": -278,
+      "w": 0,
+      "h": 0,
+      "shape": null,
+      "layer": 1
+    }
+  ],
+  "tracks": [
+    {
+      "kind": "track",
+      "net": "VBUS",
+      "layer": 1,
+      "width": 20,
+      "x1": 763.2,
+      "y1": -954.7,
+      "x2": 763.5415,
+      "y2": -954.7005
+    },
+    {
+      "kind": "track",
+      "net": "VBUS",
+      "layer": 1,
+      "width": 20,
+      "x1": 763.5415,
+      "y1": -954.7005,
+      "x2": 763.5415,
+      "y2": -795.252
+    },
+    {
+      "kind": "track",
+      "net": "VBUS",
+      "layer": 1,
+      "width": 20,
+      "x1": 775.3525,
+      "y1": -783.441,
+      "x2": 775.3525,
+      "y2": -708.6379999999999
+    },
+    {
+      "kind": "track",
+      "net": "VBUS",
+      "layer": 1,
+      "width": 20,
+      "x1": 775.3525,
+      "y1": -708.6379999999999,
+      "x2": 779.2895,
+      "y2": -704.701
+    },
+    {
+      "kind": "track",
+      "net": "VBUS",
+      "layer": 1,
+      "width": 20,
+      "x1": 779.2895,
+      "y1": -704.701,
+      "x2": 779.2895,
+      "y2": -675.1734999999999
+    },
+    {
+      "kind": "track",
+      "net": "VBUS",
+      "layer": 1,
+      "width": 20,
+      "x1": 779.2895,
+      "y1": -675.1734999999999,
+      "x2": 780,
+      "y2": -674.5
+    },
+    {
+      "kind": "track",
+      "net": "VBUS",
+      "layer": 1,
+      "width": 20,
+      "x1": 956.9,
+      "y1": -954.7,
+      "x2": 956.4545,
+      "y2": -954.7005
+    },
+    {
+      "kind": "track",
+      "net": "VBUS",
+      "layer": 1,
+      "width": 20,
+      "x1": 956.4545,
+      "y1": -954.7005,
+      "x2": 956.4545,
+      "y2": -1057.0625
+    },
+    {
+      "kind": "track",
+      "net": "VBUS",
+      "layer": 1,
+      "width": 20,
+      "x1": 956.4545,
+      "y1": -1057.0625,
+      "x2": 944.6434999999999,
+      "y2": -1068.8735
+    },
+    {
+      "kind": "track",
+      "net": "VBUS",
+      "layer": 1,
+      "width": 20,
+      "x1": 944.6434999999999,
+      "y1": -1068.8735,
+      "x2": 775.3525,
+      "y2": -1068.8735
+    },
+    {
+      "kind": "track",
+      "net": "VBUS",
+      "layer": 1,
+      "width": 20,
+      "x1": 775.3525,
+      "y1": -1068.8735,
+      "x2": 763.5415,
+      "y2": -1057.0625
+    },
+    {
+      "kind": "track",
+      "net": "VBUS",
+      "layer": 1,
+      "width": 20,
+      "x1": 763.5415,
+      "y1": -1057.0625,
+      "x2": 763.5415,
+      "y2": -954.7005
+    },
+    {
+      "kind": "track",
+      "net": "VBUS",
+      "layer": 1,
+      "width": 20,
+      "x1": 630,
+      "y1": -445.5,
+      "x2": 629.6835,
+      "y2": -444.85900000000004
+    },
+    {
+      "kind": "track",
+      "net": "VBUS",
+      "layer": 1,
+      "width": 20,
+      "x1": 629.6835,
+      "y1": -444.85900000000004,
+      "x2": 629.6835,
+      "y2": -368.0875
+    },
+    {
+      "kind": "track",
+      "net": "VBUS",
+      "layer": 1,
+      "width": 20,
+      "x1": 629.6835,
+      "y1": -368.0875,
+      "x2": 635.589,
+      "y2": -362.182
+    },
+    {
+      "kind": "track",
+      "net": "VBUS",
+      "layer": 1,
+      "width": 20,
+      "x1": 635.589,
+      "y1": -362.182,
+      "x2": 635.589,
+      "y2": -360.21349999999995
+    },
+    {
+      "kind": "track",
+      "net": "VBUS",
+      "layer": 1,
+      "width": 20,
+      "x1": 635.589,
+      "y1": -360.21349999999995,
+      "x2": 609.9985,
+      "y2": -334.623
+    },
+    {
+      "kind": "track",
+      "net": "VBUS",
+      "layer": 1,
+      "width": 20,
+      "x1": 609.9985,
+      "y1": -334.623,
+      "x2": 610.6,
+      "y2": -335
+    },
+    {
+      "kind": "track",
+      "net": "VBUS",
+      "layer": 1,
+      "width": 20,
+      "x1": 510,
+      "y1": -467.4,
+      "x2": 509.605,
+      "y2": -466.5125
+    },
+    {
+      "kind": "track",
+      "net": "VBUS",
+      "layer": 1,
+      "width": 20,
+      "x1": 509.605,
+      "y1": -466.5125,
+      "x2": 509.605,
+      "y2": -409.426
+    },
+    {
+      "kind": "track",
+      "net": "VBUS",
+      "layer": 1,
+      "width": 20,
+      "x1": 509.605,
+      "y1": -409.426,
+      "x2": 584.408,
+      "y2": -334.623
+    },
+    {
+      "kind": "track",
+      "net": "VBUS",
+      "layer": 1,
+      "width": 20,
+      "x1": 584.408,
+      "y1": -334.623,
+      "x2": 609.9985,
+      "y2": -334.623
+    },
+    {
+      "kind": "track",
+      "net": "VBUS",
+      "layer": 1,
+      "width": 20,
+      "x1": 629.6835,
+      "y1": -444.85900000000004,
+      "x2": 629.6835,
+      "y2": -499.977
+    },
+    {
+      "kind": "track",
+      "net": "VBUS",
+      "layer": 1,
+      "width": 20,
+      "x1": 629.6835,
+      "y1": -499.977,
+      "x2": 623.778,
+      "y2": -505.88250000000005
+    },
+    {
+      "kind": "track",
+      "net": "VBUS",
+      "layer": 1,
+      "width": 20,
+      "x1": 623.778,
+      "y1": -505.88250000000005,
+      "x2": 623.778,
+      "y2": -553.1265
+    },
+    {
+      "kind": "track",
+      "net": "VBUS",
+      "layer": 1,
+      "width": 20,
+      "x1": 623.778,
+      "y1": -553.1265,
+      "x2": 619.841,
+      "y2": -557.0635
+    },
+    {
+      "kind": "track",
+      "net": "VBUS",
+      "layer": 2,
+      "width": 20,
+      "x1": 619.841,
+      "y1": -557.0635,
+      "x2": 771.4155,
+      "y2": -708.6379999999999
+    },
+    {
+      "kind": "track",
+      "net": "VBUS",
+      "layer": 2,
+      "width": 20,
+      "x1": 771.4155,
+      "y1": -708.6379999999999,
+      "x2": 771.4155,
+      "y2": -783.441
+    },
+    {
+      "kind": "track",
+      "net": "VBUS",
+      "layer": 1,
+      "width": 20,
+      "x1": 771.4155,
+      "y1": -783.441,
+      "x2": 773.384,
+      "y2": -785.4095
+    },
+    {
+      "kind": "track",
+      "net": "VBUS",
+      "layer": 1,
+      "width": 20,
+      "x1": 763.5415,
+      "y1": -795.252,
+      "x2": 773.384,
+      "y2": -785.4095
+    },
+    {
+      "kind": "track",
+      "net": "VBUS",
+      "layer": 1,
+      "width": 20,
+      "x1": 773.384,
+      "y1": -785.4095,
+      "x2": 775.3525,
+      "y2": -783.441
+    }
+  ],
+  "trackCount": 31,
+  "totalTrackLength": 1418,
+  "vias": [],
+  "viaCount": 12,
+  "regions": [],
+  "regionCount": 0,
+  "boardOutline": [
+    {
+      "layer": 11,
+      "polygon": [
+        "R",
+        400,
+        -1200,
+        1000,
+        1100,
+        0,
+        0
+      ],
+      "path": null,
+      "lineWidth": 10,
+      "closed": true
+    }
+  ],
+  "slots": [],
+  "slotCount": 0,
+  "drc": [],
+  "netlist": null
+}

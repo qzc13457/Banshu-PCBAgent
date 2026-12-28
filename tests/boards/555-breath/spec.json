@@ -1,0 +1,27 @@
+{
+  "board": "555 呼吸灯板",
+  "type": "充电+模拟",
+  "layers": 2,
+  "targetSize": "≤40×30mm",
+  "goldenNetlist": ["VBUS", "GND", "BAT+", "CONT", "THRES", "DISCH", "OUT", "CHRG", "PROG", "CC1", "CC2", "LED"],
+  "expectedComponents": 15,
+  "keyDevices": ["TP4056", "NE555", "USB-C(16脚)", "电池座", "LED×2", "电阻×6", "电容×3"],
+  "keyConstraints": [
+    "去耦 C1/C2/C3 距所属 IC 电源脚 ≤2mm",
+    "USB-C 定位槽不得与走线冲突",
+    "VBUS/BAT+/GND 走线加粗"
+  ],
+  "targetMetrics": {
+    "drc": 0,
+    "unrouted": 0,
+    "decouplingRate": 1.0,
+    "courtyardOverlap": 0,
+    "edgeOkRate": 1.0,
+    "knownBaseline": {
+      "tracks": 159,
+      "vias": 12,
+      "violations": 0,
+      "openNets": 0
+    }
+  }
+}

@@ -1,7 +1,7 @@
 {
   "name": "pcb-design-expert",
-  "version": "1.0.0",
-  "description": "A self-contained PCB design expert that bundles the easyeda-cli skill and detector scripts to drive JLCEDA Pro directly, designing schematics, placing and routing PCBs, and exporting Gerber/BOM with optimized routing rules — no external skill dependency.",
+  "version": "1.1.0",
+  "description": "A self-contained PCB design expert that bundles the easyeda-cli skill, detector scripts, machine-readable rules, and a quantified closed-loop toolchain (snapshot, scoring, algorithm-assisted layout, routing strategies, visual review, state resume, run logs) to drive JLCEDA Pro end-to-end from schematic to Gerber/BOM — no external skill dependency.",
   "author": {
     "name": "WorkBuddy",
     "email": "support@workbuddy.cn"
@@ -21,8 +21,8 @@
     "zh": "PCB 设计专家"
   },
   "displayDescription": {
-    "en": "Designs schematics and PCBs end-to-end in JLCEDA Pro, with auto-layout, optimized routing rules, and Gerber/BOM export for manufacturing.",
-    "zh": "用嘉立创EDA专业版完成原理图到PCB全流程，内置电源加粗、分层布线等优化规则，直出可打样文件。"
+    "en": "Designs schematics and PCBs end-to-end in JLCEDA Pro, with quantified scoring, algorithm-assisted layout, routing strategies, visual review, and Gerber/BOM export for manufacturing.",
+    "zh": "用嘉立创EDA专业版完成原理图到PCB全流程，内置量化体检、算法辅助布局、布线策略、视觉复核与规则配置，直出可打样文件。"
   },
   "avatar": "avatars/expert.png",
   "categoryId": "02-Engineering",

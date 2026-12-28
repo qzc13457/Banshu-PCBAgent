@@ -1,0 +1,21 @@
+{
+  "board": "Type-C 充电板",
+  "type": "电源",
+  "layers": 2,
+  "targetSize": "≤20×20mm",
+  "goldenNetlist": ["VBUS", "GND", "BAT+", "PROG", "CHRG", "CC1", "CC2"],
+  "expectedComponents": 8,
+  "keyDevices": ["TP4056", "USB-C", "电池座", "PROG电阻", "指示灯LED", "限流电阻", "输入电容", "输出电容"],
+  "keyConstraints": [
+    "输入电容紧贴 TP4056 VIN/PGND",
+    "电池座靠近板边",
+    "VBUS/GND 走线加粗"
+  ],
+  "targetMetrics": {
+    "drc": 0,
+    "unrouted": 0,
+    "decouplingRate": 1.0,
+    "courtyardOverlap": 0,
+    "edgeOkRate": 1.0
+  }
+}

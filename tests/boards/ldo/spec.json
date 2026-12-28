@@ -1,0 +1,21 @@
+{
+  "board": "LDO 稳压板",
+  "type": "电源",
+  "layers": 2,
+  "targetSize": "≤15×15mm",
+  "goldenNetlist": ["VIN", "VOUT", "GND", "EN"],
+  "expectedComponents": 6,
+  "keyDevices": ["LDO", "输入电容", "输出电容", "旁路电容", "负载电阻", "连接器"],
+  "keyConstraints": [
+    "输入/输出电容紧贴 LDO 引脚",
+    "GND 走线短粗",
+    "输出电容靠近输出脚"
+  ],
+  "targetMetrics": {
+    "drc": 0,
+    "unrouted": 0,
+    "decouplingRate": 1.0,
+    "courtyardOverlap": 0,
+    "edgeOkRate": 1.0
+  }
+}

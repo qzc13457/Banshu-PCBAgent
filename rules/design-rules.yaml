@@ -1,0 +1,101 @@
+# 板叔机器可读设计规则（规则源，脚本直接读取）
+# 单位：除标注 _mm 的字段外，长度单位均为 mil（1 mil = 0.0254 mm，1 mm = 39.37 mil）
+# 数值冲突优先级：器件 Datasheet / 主控 Layout Guide > 板厂工艺能力表 > 本文件
+# 原理与案例留在 skills/easyeda-cli/*-reference.md 与 agent 主文件；数值由代码强制执行。
+
+version: 1
+
+# ---------- 线宽与载流 ----------
+trace_width:
+  min_mil: 6            # 常规最小线宽 0.15mm
+  signal_mil: 8         # 普通信号线 0.2mm（常用 8~10mil）
+  default_power_mil: 20 # 电源主干默认加粗
+  default_gnd_mil: 24   # GND 默认更粗（回流优先）
+  default_signal_mil: 10
+  default_diff_mil: 8
+  power_branch_min_mil: 16
+  power_branch_max_mil: 40
+  high_current_threshold_a: 3.0   # >3A 改铺铜或加厚铜
+  # 1oz 外层铜、ΔT=10℃，已按工程 50% 降额；内层约为外层一半
+  current_table:
+    - {width_mil: 10, current_a: 0.89}
+    - {width_mil: 20, current_a: 1.46}
+    - {width_mil: 30, current_a: 1.96}
+    - {width_mil: 50, current_a: 2.84}
+    - {width_mil: 100, current_a: 4.70}
+  inner_layer_factor: 0.5
+
+# ---------- 间距 ----------
+clearance:
+  min_mil: 6            # 0.15mm 常规最小间距
+  power_signal_mil: 8   # 0.20mm
+  high_voltage_300v_mil: 24  # 0.6mm
+  courtyard_min_mm: 0.5      # IPC-7351B 两器件最小间距（通用推荐）
+  board_edge_copper_mil: 12  # 0.3mm
+  board_edge_copper_vcut_mil: 20  # 0.5mm
+  silkscreen_to_pad_mil: 6   # 0.15mm
+  hole_to_hole_mil: 20       # 0.5mm
+  via_to_pad_edge_mil: 8     # 0.2mm
+  via_to_board_edge_mil: 20  # 0.5mm
+  # 间距矩阵（行=当前网络类型，列=相邻对象类型），单位 mil
+  matrix:
+    signal:
+      signal: 6
+      power: 8
+    power:
+      signal: 8
+      power: 8
+
+# ---------- 过孔 ----------
+via:
+  drill_mil: 12          # 0.3mm
+  diameter_mil: 24       # 0.6mm
+  current_per_via_a: 1.0 # Ø0.3mm/25µm 约 1.0~1.5A，保守按 1A
+  power_array_min: 4
+  power_pitch_min_mil: 31.5   # 0.8mm
+  power_pitch_max_mil: 47.2   # 1.2mm
+  thermal_drill_mil: 12
+  thermal_pitch_min_mil: 39.4 # 1.0mm
+  thermal_pitch_max_mil: 47.2 # 1.2mm
+  thermal_min_count: 9
+  annular_ring_min_mil: 6     # 0.15mm
+
+# ---------- 去耦电容 ----------
+decoupling:
+  high_freq_max_mm: 2.0   # 0.1µF 距 IC 电源脚
+  high_freq_max_mil: 78.74
+  mid_max_mm: 5.0         # 1~10µF
+  bulk_max_mm: 10.0       # 10~100µF
+  cap_footprint_prefixes: [C, CAP]
+  max_cap_pins: 2
+
+# ---------- 布局约束 ----------
+placement:
+  edge_margin_mil: 40     # 器件距板边（≈1mm）
+  grid_mil: 5             # 布局网格
+  clearance_mil: 8        # 摆放时焊盘间隙
+  bbox_gap_mil: 6         # legalize 推开的 bbox 间隙
+  crystal_max_mm: 10.0
+  rtc_crystal_max_mm: 5.0
+  esd_max_mm: 5.0
+  electrolytic_heat_min_mm: 5.0
+
+# ---------- DFM 底线 ----------
+dfm:
+  min_track_mil: 6
+  min_space_mil: 6
+  min_drill_mil: 12
+  annular_ring_min_mil: 6
+  solder_mask_expansion_mil: 2   # 0.05mm
+  solder_mask_bridge_min_mil: 4  # 0.1mm
+  silkscreen_height_min_mil: 31.5 # 0.8mm
+  silkscreen_line_min_mil: 6
+  board_outline_closed: true
+  drill_split_pth_npth: true
+  gerber_required_layers: [GTL, GBL, GTO, GBO, GTS, GBS, GTP, GKO]
+
+# ---------- 网络命名约定（供脚本识别电源/地/差分） ----------
+nets:
+  power_patterns: ["VBUS", "VCC", "VDD", "VIN", "VOUT", "BAT", "PWR", "5V", "3V3", "3.3V", "VREF"]
+  ground_names: ["GND", "VSS", "VEE", "AGND", "DGND", "PGND"]
+  diff_suffix_pattern: "[_\\-]?[PN]$"

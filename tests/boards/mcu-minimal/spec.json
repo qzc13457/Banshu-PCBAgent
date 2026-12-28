@@ -1,0 +1,21 @@
+{
+  "board": "MCU 最小系统",
+  "type": "数字",
+  "layers": 2,
+  "targetSize": "≤30×25mm",
+  "goldenNetlist": ["VCC", "GND", "XTAL1", "XTAL2", "NRST", "BOOT0", "IO0", "IO1", "IO2", "IO3"],
+  "expectedComponents": 12,
+  "keyDevices": ["MCU", "晶振", "负载电容×2", "去耦电容×4", "复位电阻", "复位电容", "连接器"],
+  "keyConstraints": [
+    "晶振距 MCU ≤10mm、下方挖空包地、不跨层",
+    "每个电源脚 1 个 0.1µF 去耦",
+    "去耦电容四边均匀分布"
+  ],
+  "targetMetrics": {
+    "drc": 0,
+    "unrouted": 0,
+    "decouplingRate": 1.0,
+    "courtyardOverlap": 0,
+    "edgeOkRate": 1.0
+  }
+}

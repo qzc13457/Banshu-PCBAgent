@@ -15,3 +15,9 @@ __pycache__/
 # Packaging artifacts
 *.zip
 dist/
+
+# 板叔运行时数据（design-state.json / baselines / runs / failure-library）
+.banshu/
+
+# 基准测试默认输出
+tests/boards/_last_benchmark.json

@@ -1,0 +1,21 @@
+{
+  "board": "I2C 传感器板",
+  "type": "数字+模拟",
+  "layers": 2,
+  "targetSize": "≤12×12mm",
+  "goldenNetlist": ["VCC", "GND", "SDA", "SCL"],
+  "expectedComponents": 5,
+  "keyDevices": ["传感器", "上拉电阻×2", "去耦电容", "连接器"],
+  "keyConstraints": [
+    "去耦紧贴传感器电源脚",
+    "SDA/SCL 走线尽量短",
+    "上拉电阻靠近传感器"
+  ],
+  "targetMetrics": {
+    "drc": 0,
+    "unrouted": 0,
+    "decouplingRate": 1.0,
+    "courtyardOverlap": 0,
+    "edgeOkRate": 1.0
+  }
+}

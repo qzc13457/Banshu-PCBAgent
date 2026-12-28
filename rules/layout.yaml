@@ -1,0 +1,30 @@
+# 板叔布局优化规则（optimize-layout.py 直接读取）
+# 成本 = HPWL*w_hpwl + 重叠*w_overlap + 板边*w_edge + 去耦*w_decouple（越小越好）
+
+version: 1
+
+optimizer:
+  weights:
+    hpwl: 1.0
+    overlap: 30.0
+    edge: 20.0
+    decouple: 8.0
+  anneal:
+    iters: 8000
+    seed: 42
+    t_start_factor: 0.02      # 初温 = max(50, 初始成本 * factor)
+    t_end: 0.5
+    step_start_mil: 200
+    step_end_mil: 5
+    guided_move_prob: 0.2     # 向共享网络邻居质心引导移动的概率
+
+constraints:
+  grid_mil: 5
+  edge_margin_mil: 40
+  clearance_mil: 8
+  bbox_gap_mil: 6
+  decouple_limit_mm: 2.0
+  decouple_limit_mil: 78.74
+  min_ic_pins: 4              # 锚点 IC 最少引脚数
+  max_cap_pins: 2             # 去耦电容最多引脚数
+  cap_footprint_prefixes: [C, CAP]

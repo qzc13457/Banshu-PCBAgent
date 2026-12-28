@@ -1,0 +1,25 @@
+# 板叔体检评分规则（score-board.py 直接读取）
+# 总分 = 各权重之和（默认合计 90，即默认满分 90）；按项达标率/违规数扣分
+# 想改成百分制：调整各权重使合计为 100，并在 design-state 里记一条决策（旧基线会随之变化）
+
+version: 1
+
+weights:
+  unrouted: 20     # 未布通网络
+  via: 15          # 过孔数
+  decoupling: 15   # 去耦电容距离达标率
+  courtyard: 10    # courtyard 重叠
+  edge: 10         # 器件距板边
+  drc: 20          # DRC 违规
+
+thresholds:
+  unrouted_penalty_per_net: 5
+  via_good_max: 30          # ≤30 个不扣分
+  via_penalty_step: 5       # 每超出 5 个过孔扣 via_penalty_per_step 分
+  via_penalty_per_step: 1
+  decoupling_max_mm: 2.0    # 与 design-rules.yaml 的 decoupling.high_freq_max_mm 保持一致（脚本优先读 design-rules）
+  edge_margin_mil: 40
+  overlap_penalty_per_pair: 2
+  drc_penalty_per_violation: 2
+  bbox_default_w_mil: 60    # 无焊盘信息时的器件默认包围盒
+  bbox_default_h_mil: 60
