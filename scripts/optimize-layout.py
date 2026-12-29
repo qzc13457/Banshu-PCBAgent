@@ -60,7 +60,7 @@ def get_board_bounds(snapshot):
         if isinstance(poly, list) and len(poly) >= 5 and poly[0] == 'R':
             x, y, w, h = float(poly[1]), float(poly[2]), float(poly[3]), float(poly[4])
             xs += [x, x + w]
-            ys += [y, y + h]
+            ys += [y - h, y]
         for pt in (o.get('path') or []):
             if isinstance(pt, (list, tuple)) and len(pt) >= 2:
                 xs.append(float(pt[0]))

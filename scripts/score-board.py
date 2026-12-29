@@ -145,11 +145,16 @@ def parse_drc(drc):
 
     walk(drc)
 
-    # 空列表/空结构 = 0 违规；有叶子则按叶子数计
+    # 空列表/空结构 = 0 违规；有叶子则按叶子数计；
+    # board-snapshot.js 结构 {state:'passed'|'failed', totalCount, failedItems, violations} 以 totalCount/state 兜底
     if isinstance(drc, list) and len(drc) == 0:
         total = 0
     elif leaves:
         total = len(leaves)
+    elif isinstance(drc, dict) and drc.get("state") in ("passed", "pass", "ok", "clean"):
+        total = 0
+    elif isinstance(drc, dict) and isinstance(drc.get("totalCount"), (int, float)):
+        total = int(drc["totalCount"])
     else:
         total = None
     for leaf in leaves:
@@ -191,9 +196,9 @@ def get_board_bounds(snapshot):
     for o in outlines:
         poly = o.get("polygon")
         if poly and isinstance(poly, list) and poly[0] == "R" and len(poly) >= 5:
-            # 矩形：['R', x, y, w, h, ...] —— x,y 是左下角，w,h 是宽高
+            # 矩形：['R', x, y, w, h, ...] —— x,y 是左上角，Y 向上为正，实际范围 y-h..y
             x, y, w, h = poly[1], poly[2], poly[3], poly[4]
-            xs += [x, x + w]; ys += [y, y + h]
+            xs += [x, x + w]; ys += [y - h, y]
         path = o.get("path")
         if path:
             for pt in path:

@@ -99,7 +99,8 @@ try {
   for (const pl of ((await eda.pcb_PrimitivePolyline.getAll()) || [])) {
     const poly = pl.polygon && pl.polygon.polygon;
     if (Array.isArray(poly) && poly[0] === 'R' && poly.length >= 5) {
-      boardRect = { minX: poly[1], minY: poly[2], maxX: poly[1] + poly[3], maxY: poly[2] + poly[4] };
+      // EDA 矩形 ['R',x,y,w,h] 以 (x,y) 为左上角，Y 向上为正，实际范围 y-h..y
+      boardRect = { minX: poly[1], minY: poly[2] - poly[4], maxX: poly[1] + poly[3], maxY: poly[2] };
       break;
     }
   }

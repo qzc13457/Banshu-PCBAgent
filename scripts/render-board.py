@@ -211,7 +211,7 @@ def board_bounds(board):
         poly = o.get('polygon')
         if isinstance(poly, (list, tuple)) and len(poly) >= 5 and poly[0] == 'R':
             xs += [poly[1], poly[1] + poly[3]]
-            ys += [poly[2], poly[2] + poly[4]]
+            ys += [poly[2] - poly[4], poly[2]]
         path = o.get('path')
         if isinstance(path, (list, tuple)):
             for pt in path:
@@ -329,8 +329,8 @@ def render_png(board, out_path, target_w=1400, layers='both', labels=True,
     for o in board.get('boardOutline') or []:
         poly = o.get('polygon')
         if isinstance(poly, (list, tuple)) and len(poly) >= 5 and poly[0] == 'R':
-            x0, y0 = tp(poly[1], poly[2] + poly[4])
-            x1, y1 = tp(poly[1] + poly[3], poly[2])
+            x0, y0 = tp(poly[1], poly[2])
+            x1, y1 = tp(poly[1] + poly[3], poly[2] - poly[4])
             cv.rect(x0, y0, x1, y1, COL_BOARD, fill=True)
             break
 
@@ -443,7 +443,7 @@ def render_png(board, out_path, target_w=1400, layers='both', labels=True,
     for o in board.get('boardOutline') or []:
         poly = o.get('polygon')
         if isinstance(poly, (list, tuple)) and len(poly) >= 5 and poly[0] == 'R':
-            p0, p1 = tp(poly[1], poly[2] + poly[4]), tp(poly[1] + poly[3], poly[2])
+            p0, p1 = tp(poly[1], poly[2]), tp(poly[1] + poly[3], poly[2] - poly[4])
             cv.rect(p0[0], p0[1], p1[0], p1[1], COL_OUTLINE, thick=2)
         path = o.get('path')
         if isinstance(path, (list, tuple)) and len(path) >= 2:

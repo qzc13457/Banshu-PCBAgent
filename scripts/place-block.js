@@ -107,7 +107,7 @@ try {
   for (const p of polys) {
     const poly = p.polygon && p.polygon.polygon;
     if (Array.isArray(poly) && poly[0] === 'R' && poly.length >= 5) {
-      boardRect = { minX: poly[1], minY: poly[2], maxX: poly[1] + poly[3], maxY: poly[2] + poly[4] };
+      boardRect = { minX: poly[1], minY: poly[2] - poly[4], maxX: poly[1] + poly[3], maxY: poly[2] };
       break;
     }
   }
