@@ -91,7 +91,7 @@ try {
     const t = await eda.pcb_PrimitiveTrack.getAll();
     tracks = (t || []).map(l => {
       const xy = trackToXY(l);
-      return { kind: 'track', net: l.net, layer: l.layer, width: l.width,
+      return { kind: 'track', net: l.net, layer: l.layer, width: (l.width !== undefined ? l.width : l.lineWidth),
                x1: xy.x1, y1: xy.y1, x2: xy.x2, y2: xy.y2 };
     });
   }
@@ -99,7 +99,8 @@ try {
     const lines = await eda.pcb_PrimitiveLine.getAll();
     tracks = (lines || []).map(l => {
       const xy = trackToXY(l);
-      return { kind: 'line', net: l.net, layer: l.layer, width: l.width,
+      // 实测 V4.1.140 的 line 用 lineWidth 而不是 width（truthy 兜底）
+      return { kind: 'line', net: l.net, layer: l.layer, width: (l.width !== undefined ? l.width : l.lineWidth),
                x1: xy.x1, y1: xy.y1, x2: xy.x2, y2: xy.y2 };
     });
   }
@@ -152,9 +153,14 @@ try {
 
 // 8) 槽孔（人工接管常涉及的 USB-C 定位槽等）
 try {
-  const slots = await eda.pcb_PrimitiveSlot.getAll();
-  S.slots = (slots || []).map(s => ({ x: s.x, y: s.y, w: s.width, h: s.height, layer: s.layer }));
-  S.slotCount = (slots || []).length;
+  // 实测 V4.1.140 没有 pcb_PrimitiveSlot（undefined），要有存在性兜底
+  if (!eda.pcb_PrimitiveSlot || typeof eda.pcb_PrimitiveSlot.getAll !== 'function') {
+    S.slots = []; S.slotCount = 0; S.slotApiMissing = true;
+  } else {
+    const slots = await eda.pcb_PrimitiveSlot.getAll();
+    S.slots = (slots || []).map(s => ({ x: s.x, y: s.y, w: s.width, h: s.height, layer: s.layer }));
+    S.slotCount = (slots || []).length;
+  }
 } catch (e) { S.slotErr = e.message; }
 
 // 9) PCB 网表（用于未布通检测、网络清单）

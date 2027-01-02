@@ -51,7 +51,10 @@ function makeEda(board, opts = {}) {
       getAll: async () => board.boardOutline.map(o => ({ polygon: { polygon: o.polygon } })),
     },
     pcb_PrimitiveLine: {
-      getAll: async () => (opts.existingLines || []).map(l => ({ x1: l.x1, y1: l.y1, x2: l.x2, y2: l.y2, width: l.width, net: l.net, layer: l.layer })),
+      getAll: async () => (opts.existingLines || []).map((l, i) => ({
+        primitiveId: l.primitiveId || ('line-old-' + i),
+        x1: l.x1, y1: l.y1, x2: l.x2, y2: l.y2, width: l.width, net: l.net, layer: l.layer,
+      })),
       create: async (net, layer, x1, y1, x2, y2, width, lock) => {
         createdLines.push({ net, layer, x1, y1, x2, y2, width, lock });
         return { getState_PrimitiveId: () => 'line-' + createdLines.length };
@@ -67,6 +70,7 @@ function makeEda(board, opts = {}) {
         createdVias.push({ net, x, y, hole, dia, viaType });
         return { getState_PrimitiveId: () => 'via-' + createdVias.length };
       },
+      delete: async (ids) => { deleted.push(...ids); return true; },
     },
     pcb_PrimitivePour: {
       getAll: async () => (opts.existingPours || []).map((p, i) => ({
@@ -259,6 +263,144 @@ function check(name, cond, detail) {
   }, BOARD, { drcQueue: [drcBefore] });
   check('drc-fix dryRun: 不实际删除、不发作业', r4b.deleted.length === 0 && r4b.jobs.length === 0 &&
     r4b.result.fixed.some(f => f.action === 'planned-delete'));
+
+  // ---------- 5) preroute 多网顺序 + 协商避让（拆线让路再重试） ----------
+  function prBoard(comps, pads, outline) {
+    const o = outline || [0, 1000, 1000, 1000];
+    return {
+      project: { name: 'pr-synth' }, components: comps, pads,
+      boardOutline: [{ layer: 11, polygon: ['R', o[0], o[1], o[2], o[3], 0, 0] }],
+    };
+  }
+  const prCfg = {
+    mode: 'preroute-only', criticalNets: ['A', 'B'], maxPreNets: 6,
+    widths: { power: 20, gnd: 24, diff: 8, xtal: 10 }, diffGap: 8, clearance: 8,
+    edgeMargin: 15, grid: 10, preferLayer: 1, lockPreRouted: false,
+    allowRouteRemainder: false, skipPreNetsInRouter: true,
+    optimization: 'ULTRA_FAST', dryRun: true, pollMs: 10, timeoutMs: 2000,
+    ordering: 'listed', negotiation: true, negotiationRounds: 3, maxRipUps: 2,
+  };
+  // 中轴 x=500 的焊盘墙只在 y=500 留一个 1 格缺口（其它网络 W）；A 先布占住缺口，B 后布必须协商拆掉 A
+  const wallPads = [];
+  for (const y of [40, 80, 120, 160, 200, 240, 280, 320, 360, 400, 440]) wallPads.push({ designator: 'W', padNumber: '0', net: 'W', x: 500, y, w: 30, h: 35, layer: 1 });
+  for (const y of [560, 600, 640, 680, 720, 760, 800, 840, 880, 920, 960]) wallPads.push({ designator: 'W', padNumber: '0', net: 'W', x: 500, y, w: 30, h: 35, layer: 1 });
+  const prComps = [
+    { designator: 'U1', x: 300, y: 500, rotation: 0, footprint: '0603' },
+    { designator: 'U2', x: 700, y: 500, rotation: 0, footprint: '0603' },
+    { designator: 'U3', x: 300, y: 650, rotation: 0, footprint: '0603' },
+    { designator: 'U4', x: 700, y: 650, rotation: 0, footprint: '0603' },
+    { designator: 'W', x: 500, y: 500, rotation: 0, footprint: '0603' },
+  ];
+  const prPads = [
+    { designator: 'U1', padNumber: '1', net: 'A', x: 300, y: 500, w: 30, h: 35, layer: 1 },
+    { designator: 'U2', padNumber: '1', net: 'A', x: 700, y: 500, w: 30, h: 35, layer: 1 },
+    { designator: 'U3', padNumber: '1', net: 'B', x: 300, y: 650, w: 30, h: 35, layer: 1 },
+    { designator: 'U4', padNumber: '1', net: 'B', x: 700, y: 650, w: 30, h: 35, layer: 1 },
+    ...wallPads,
+  ];
+  const prBoardObj = prBoard(prComps, prPads);
+
+  const rNoNeg = await run('preroute.js', Object.assign({}, prCfg, { negotiation: false }), prBoardObj);
+  check('preroute 协商：关闭协商时 A 先布占位、B 无路可走',
+    (rNoNeg.result.preRoutedNets || []).includes('A') && !(rNoNeg.result.preRoutedNets || []).includes('B') &&
+    (rNoNeg.result.skipped || []).some(x => x.net === 'B'),
+    JSON.stringify({ pre: rNoNeg.result.preRoutedNets, skipped: rNoNeg.result.skipped }));
+
+  const rNeg = await run('preroute.js', Object.assign({}, prCfg, { negotiation: true }), prBoardObj);
+  const rr2 = rNeg.result;
+  const rip = (rr2.negotiation && rr2.negotiation.ripUps) || [];
+  check('preroute 协商：B 被挡后拆掉 A 并成功布线',
+    (rr2.preRoutedNets || []).includes('B') && rip.some(e => e.net === 'B' && (e.ripped || []).includes('A')),
+    JSON.stringify({ pre: rr2.preRoutedNets, rip, skipped: rr2.skipped }));
+  check('preroute 协商：被拆的 A 有下文（重布成功或记入 skipped，不静默丢失）',
+    (rr2.preRoutedNets || []).includes('A') || (rr2.skipped || []).some(x => x.net === 'A' && /协商/.test(x.reason)),
+    JSON.stringify({ pre: rr2.preRoutedNets, skipped: rr2.skipped }));
+
+  // 难度排序 vs 指定顺序：远距离网络 B 先布（difficulty） vs A 先布（listed）
+  const ordComps = [
+    { designator: 'U1', x: 100, y: 500, rotation: 0, footprint: '0603' },
+    { designator: 'U2', x: 200, y: 500, rotation: 0, footprint: '0603' },
+    { designator: 'U3', x: 100, y: 800, rotation: 0, footprint: '0603' },
+    { designator: 'U4', x: 900, y: 800, rotation: 0, footprint: '0603' },
+  ];
+  const ordPads = [
+    { designator: 'U1', padNumber: '1', net: 'A', x: 100, y: 500, w: 30, h: 35, layer: 1 },
+    { designator: 'U2', padNumber: '1', net: 'A', x: 200, y: 500, w: 30, h: 35, layer: 1 },
+    { designator: 'U3', padNumber: '1', net: 'B', x: 100, y: 800, w: 30, h: 35, layer: 1 },
+    { designator: 'U4', padNumber: '1', net: 'B', x: 900, y: 800, w: 30, h: 35, layer: 1 },
+  ];
+  const ordBoard = prBoard(ordComps, ordPads);
+  const rListed = await run('preroute.js', Object.assign({}, prCfg, { criticalNets: ['A', 'B'], ordering: 'listed' }), ordBoard);
+  const rDiff = await run('preroute.js', Object.assign({}, prCfg, { criticalNets: ['A', 'B'], ordering: 'difficulty' }), ordBoard);
+  check('preroute 排序：listed 按给定顺序 A 先布',
+    (rListed.result.preRoutedNets || [])[0] === 'A' && (rListed.result.preRoutedNets || []).includes('B'),
+    rListed.result.preRoutedNets);
+  check('preroute 排序：difficulty 让跨度大的 B 先布',
+    (rDiff.result.preRoutedNets || [])[0] === 'B' && (rDiff.result.preRoutedNets || []).includes('A'),
+    rDiff.result.preRoutedNets);
+
+  // ---------- 6) drc-fix 扩类：track-edge / via-clearance / short / hole / unconnected ----------
+  const drcMulti = [{
+    name: 'Mixed',
+    list: [
+      { errorType: 'Clearance Error', errorObjType: 'Track to Board Outline', objs: ['trk-edge', 'outline-1'], obj1Type: 'Track', obj2Type: 'Board Outline', pos: { x: 410, y: -700 } },
+      { errorType: 'Clearance Error', errorObjType: 'Via to Pad', objs: ['via-bad', 'pad-1'], obj1Type: 'Via', obj2Type: 'Pad', pos: { x: 600, y: -700 } },
+      { errorType: 'Short Circuit', errorObjType: 'Track to Track', objs: ['trk-short', 'trk-ok'], obj1Type: 'Track', obj2Type: 'Track', pos: { x: 650, y: -700 } },
+      { errorType: 'Hole Size', errorObjType: 'Drill Hole', objs: ['hole-1'], obj1Type: 'Hole', obj2Type: 'Pad', pos: { x: 700, y: -700 } },
+      { errorType: 'Unconnected', errorObjType: 'Net', objs: ['net-1'], obj1Type: 'Net', obj2Type: 'Net', pos: { x: 750, y: -700 } },
+    ],
+  }];
+  const r6 = await run('drc-fix.js', {
+    dryRun: false, fixTrackClearance: true, fixTrackEdge: true, fixViaClearance: true, fixBoardEdge: true,
+    maxDeletes: 12, maxViaDeletes: 12, edgeNudge: 30, rerouteAfterFix: true, pollMs: 10, timeoutMs: 2000,
+  }, BOARD, { drcQueue: [drcMulti, []] });
+  const rr6 = r6.result;
+  check('drc-fix 扩类：5 条违规分类正确（track-edge/via-clearance/short/hole/unconnected）',
+    rr6.classes['track-edge'] === 1 && rr6.classes['via-clearance'] === 1 && rr6.classes['short'] === 1 &&
+    rr6.classes['hole'] === 1 && rr6.classes['unconnected'] === 1,
+    JSON.stringify(rr6.classes));
+  check('drc-fix 扩类：删除 trk-edge / trk-short 走线与 via-bad 过孔',
+    r6.deleted.includes('trk-edge') && r6.deleted.includes('trk-short') && r6.deleted.includes('via-bad') &&
+    rr6.fixed.some(f => f.action === 'deleted-via' && f.id === 'via-bad'),
+    JSON.stringify({ deleted: r6.deleted, fixed: rr6.fixed }));
+  check('drc-fix 扩类：hole / unconnected 交人工并带建议',
+    rr6.manual.some(m => m.type === 'hole' && m.suggestion) && rr6.manual.some(m => m.type === 'unconnected' && m.suggestion),
+    JSON.stringify(rr6.manual.map(m => ({ t: m.type, s: m.suggestion }))));
+  check('drc-fix 扩类：删线/删孔后 KEEP 重布且复检 0 违规',
+    r6.jobs.length === 1 && r6.jobs[0].existingPrimitiveMode === 'keep' && rr6.after && rr6.after.total === 0,
+    JSON.stringify({ jobs: r6.jobs.length, after: rr6.after }));
+
+  // ---------- 7) apply-length：按计划删原直线段并建蛇形折线 ----------
+  const lenPlan = {
+    plans: [{
+      pair: ['D_P', 'D_N'], shorterNet: 'D_N', skewMil: 100, feasible: true,
+      delete: { net: 'D_N', layer: 1, x1: 0, y1: 100, x2: 1500, y2: 100 },
+      add: [
+        { net: 'D_N', layer: 1, width: 8, x1: 0, y1: 100, x2: 500, y2: 100 },
+        { net: 'D_N', layer: 1, width: 8, x1: 500, y1: 100, x2: 530, y2: 130 },
+        { net: 'D_N', layer: 1, width: 8, x1: 530, y1: 130, x2: 560, y2: 100 },
+        { net: 'D_N', layer: 1, width: 8, x1: 560, y1: 100, x2: 1500, y2: 100 },
+      ],
+    }, {
+      pair: ['E_P', 'E_N'], shorterNet: 'E_N', feasible: false,
+      delete: { net: 'E_N', layer: 1, x1: 0, y1: 0, x2: 100, y2: 0 }, add: [{ net: 'E_N', layer: 1, width: 8, x1: 0, y1: 0, x2: 100, y2: 0 }],
+    }],
+  };
+  const r7 = await run('apply-length.js', { planFile: '', inline: lenPlan, matchTol: 1, dryRun: false, onlyFeasible: true, deleteOld: true, lockNew: false },
+    BOARD, { existingLines: [{ x1: 0, y1: 100, x2: 1500, y2: 100, width: 8, net: 'D_N', layer: 1 }] });
+  check('apply-length：删掉原直线段（line-old-0）并新建 4 段蛇形',
+    r7.deleted.includes('line-old-0') && r7.createdLines.length === 4 &&
+    r7.createdLines.every(l => l.net === 'D_N' && l.width === 8) && r7.result.applied === 1,
+    JSON.stringify({ deleted: r7.deleted, created: r7.createdLines.length, res: r7.result.applied }));
+  check('apply-length：feasible=false 的计划被跳过、unmatched 为空',
+    r7.result.skipped.some(x => x.shorterNet === 'E_N') && (r7.result.unmatched || []).length === 0,
+    JSON.stringify(r7.result.skipped));
+
+  // 匹配不到原走线 → unmatched
+  const r7b = await run('apply-length.js', { planFile: '', inline: lenPlan, matchTol: 1, dryRun: false, onlyFeasible: true, deleteOld: true, lockNew: false },
+    BOARD, { existingLines: [] });
+  check('apply-length：找不到原直线段时记入 unmatched 且不新建',
+    (r7b.result.unmatched || []).length === 1 && r7b.createdLines.length === 0, r7b.result.unmatched);
 
   console.log(failed === 0 ? '\n全部通过' : '\n失败 ' + failed + ' 项');
   process.exit(failed === 0 ? 0 : 1);

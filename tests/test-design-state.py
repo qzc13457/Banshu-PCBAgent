@@ -15,15 +15,6 @@ import subprocess
 import sys
 import tempfile
 
-# 兼容 Windows 默认 GBK 控制台：输出统一 UTF-8，并让子进程默认使用 UTF-8 模式
-for _stream in (sys.stdout, sys.stderr):
-    if hasattr(_stream, "reconfigure"):
-        try:
-            _stream.reconfigure(encoding="utf-8", errors="replace")
-        except Exception:
-            pass
-os.environ.setdefault("PYTHONUTF8", "1")
-
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 SCRIPT = os.path.join(ROOT, "scripts", "design-state.py")

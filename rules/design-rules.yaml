@@ -60,6 +60,70 @@ via:
   thermal_min_count: 9
   annular_ring_min_mil: 6     # 0.15mm
 
+# ---------- 高速接口（来源：TI SPRAAR7G / ZHCA059J / SPRAbt8 / SPRACP4A，见技巧手册 v2 增补） ----------
+highspeed:
+  diff_impedance_ohm:
+    usb2: 90            # 81~99
+    usb3: 90            # 83.7~96.3
+    pcie: 85            # 72.5~97.5
+    pcie_refclk: 100    # 85~115
+    sata: 100           # 85~115
+    hdmi_tmds: 100      # 90~110
+  usb2_common_mode_ohm: 45        # 40.5~49.5
+  usb2_length_min_mil: 4000
+  usb2_length_max_mil: 12000
+  pair_to_pair_min_w: 5           # 对间 ≥5W
+  usb_to_other_signal_mil: 30     # USB 对距其它信号
+  usb_to_clock_mil: 50            # USB 对距时钟/高速周期信号
+  diff_to_ref_edge_min_mil: 90    # 差分对距参考平面边缘
+  via_stub_max_mil: 15            # >15mil 需背钻
+  anti_pad_min_mil: 30            # 高速过孔反焊盘尽量大
+  serdes_prefer_stripline: true
+  stub_forbidden: true
+  matched_via_count_in_pair: true
+
+# ---------- USB 接口中文口径（嘉立创EDA Wiki · USB 接口，技巧手册 v3 增补） ----------
+usb_connector_zh:
+  near_board_edge: true              # 靠近板边或按结构定位
+  separate_in_out_zones: true        # 输入/输出接口分区放置
+  esd_cmc_series_within_mm: 2.0      # ESD/共模电感/端接电阻贴接口
+  keep_away_from: [rf_antenna, camera]
+  guard_trace_gap_mil: 20            # 包地线距差分线 > 20mil，沿途打回流地孔
+  intra_pair_skew_mil: 5             # 组内等长 ±5mil
+  max_vias_per_pair: 2               # 换层过孔 ≤2，且换层处加一对回流地孔
+  total_length_max_mil: 1800
+  series_term_to_mcu_max_mil: 200
+  to_ref_edge_min_mil: 90            # 距板边/铺地边缘
+  to_power_or_highspeed_mil: 50      # 距电源/大电流/DDR/HDMI 等
+
+# ---------- 外设接口量化（嘉立创 Wiki 模块化设计，源自立创·泰山派硬件手册） ----------
+peripheral:
+  diff_ohm: {mipi: 100, edp: 100, hdmi: 100, ethernet: 100}
+  diff_tolerance_pct: 10
+  intra_pair_delay_mil: {mipi: 12, edp: 12, hdmi: 12, ethernet: 10}
+  inter_pair_delay_mil: {mipi: 36, edp: 36}
+  max_length_inch: {mipi: 6, edp: 6, hdmi: 6, emmc: 4}
+  max_vias: {mipi: 4, edp: 4, hdmi_top: 2, ethernet: 2, emmc: 4}
+  stitch_via_to_signal_via_max_mil: 30
+  pair_to_pair_min_w: {mipi: 3, edp: 4, hdmi_data: 4, hdmi_clk_to_d0: 5, ethernet: 3, emmc_data: 2}
+  emmc_impedance_ohm: 50
+  emmc_clk_to_data_max_mil: 120
+  emmc_series_res_to_pin_max_mil: 300
+  ddr_to_ref_edge_min_mil: 40
+  audio_spk_trace_mil: 20
+  audio_hp_trace_mil: 10
+  ethernet_xfmr_gnd_trace_mil: 20
+  ethernet_len_skew_mil: 10
+
+# ---------- 串扰与平面内缩 ----------
+crosstalk:
+  rule_3w_center: true              # 3W 指中心距 = 3×线宽
+  rule_3w_ratio: 3
+  field_isolation_pct: {2: 50, 3: 70, 10: 98}
+  rule_3w_nets: [clock, diff_pair, video, audio, reset]
+  default_rule_w: 2                 # 普通信号 2W
+  rule_20h: true                    # 电源平面相对地内缩 20×介质厚度
+
 # ---------- 去耦电容 ----------
 decoupling:
   high_freq_max_mm: 2.0   # 0.1µF 距 IC 电源脚
@@ -79,6 +143,20 @@ placement:
   rtc_crystal_max_mm: 5.0
   esd_max_mm: 5.0
   electrolytic_heat_min_mm: 5.0
+  # 连接器朝向（硬规，见技巧手册 PL-01/PL-13 与 agent「连接器朝向铁规」）
+  connector:
+    orientation: outward              # 开口法线必须朝板外，插头由板外进入
+    mating_clearance_mm: 12.0         # 板内插拔净空（USB-C 线端插头长度；按结构图）
+    edge_margin_max_mil: 80           # 连接器前沿应贴板边（2mm 内，外探按封装）
+    keepout_forbidden: [component, silkscreen, mounting_hole]  # 插拔净空内禁放
+    one_vote_veto: true               # 朝向错误即使 DRC=0 也判不通过
+    # check-interfaces.py 读取的检查参数
+    opening_local_axis: "-Y"          # 标准 2D 封装：开口/插拔方向为局部 -Y，rotation 逆时针为正
+    angle_tolerance_deg: 45           # 朝向判定容差（当前按开口到板边距离判定，保留给角度扩展）
+    blocker_margin_mil: 30            # 插拔走廊两侧留给器件的余量
+    header_max_edge_mil: 500          # 排针/端子距板边超过此值仅告警（约 12.7mm）
+    edge_connector_keywords: [USB, TYPE-C, TYPE_C, TYPEC, HDMI, RJ45, RJ11, ETHERNET, DC-JACK, DCJACK, DC-005, AUDIO, PHONE, LIGHTNING, DISPLAYPORT, FPC, FFC, SD-CARD, TF-CARD]
+    header_keywords: [HDR, HEADER, XH2.54, PH2.0, ZH1.5, TERMINAL, SCREW, JST, CONN-TH, WAFER, PIN-H]
 
 # ---------- DFM 底线 ----------
 dfm:
@@ -93,9 +171,43 @@ dfm:
   board_outline_closed: true
   drill_split_pth_npth: true
   gerber_required_layers: [GTL, GBL, GTO, GBO, GTS, GBS, GTP, GKO]
+  # 嘉立创常规工艺（技巧手册 v3 增补）
+  jlc_min_track_mil: 4              # 2/4 层 1oz 常规最小 4mil（极限 3.5mil）
+  design_track_cap_mil: 6           # 设计不挑战极限，建议 ≤6mil
+  standard_vias_mil: [[8, 16], [10, 20], [12, 24], [11.8, 19.7], [13.8, 27.6]]
+  free_sample_via_min_mil: [11.8, 17.7]
+  edge_rail_mm: [3.0, 8.0]          # 拼板工艺边：3mm 极限、5~8mm 标准
+  edge_rail_on_long_side: true
+  edge_rail_corner_radius_mm: [1, 2]
+  vcut_to_trace_mm: 0.4
+  cnc_to_trace_mm: 0.3
+  inner_slot_to_trace_mm: 0.3
+  via_in_pad_drill_mm: [0.15, 0.3]
+  via_in_pad_aspect_ratio_max: 8
+  via_in_pad_pad_to_drill_ratio: 1.5
+
+# ---------- 安规间距（技巧手册 v3 增补） ----------
+safety:
+  distinguish_clearance_creepage: true   # 电气间隙=空气击穿；爬电距离=表面污染爬电
+  pollution_degrees: [PD1, PD2, PD3, PD4]
+  fr4_cti_range: [175, 400]              # FR4 多属 IIIa 组
+  altitude_derate_above_m: 2000
+
+# ---------- 装配（技巧手册 v3 增补） ----------
+assembly:
+  anti_tombstone:
+    symmetric_pads: true                  # 两焊盘形状尺寸一致
+    symmetric_trace_width_length: true
+    thermal_spoke_balanced: true          # 两侧铺铜一致或梅花发散连接
 
 # ---------- 网络命名约定（供脚本识别电源/地/差分） ----------
 nets:
   power_patterns: ["VBUS", "VCC", "VDD", "VIN", "VOUT", "BAT", "PWR", "5V", "3V3", "3.3V", "VREF"]
   ground_names: ["GND", "VSS", "VEE", "AGND", "DGND", "PGND"]
   diff_suffix_pattern: "[_\\-]?[PN]$"
+  # check-netlist.py：同一电源的别名组（同时出现多个视为被拆成独立网络 → 报错）
+  alias_groups:
+    - [3V3, 3.3V, +3V3]
+    - [5V, +5V, VCC5V]
+  # check-netlist.py：疑似自动命名网络的正则（提醒）
+  auto_name_patterns: ["^NET\\d+$", "^N\\$\\d+$", "^N\\d+$", "^unnamed"]

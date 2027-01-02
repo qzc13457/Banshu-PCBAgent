@@ -11,11 +11,17 @@ render-board.py —— 把 board.json 渲染成带标注的 PCB 图（顶层/底
   python render-board.py board.json --ascii --ascii-cols 48
   python render-board.py board.json --out board.png --json
   python render-board.py board.json --layers top --no-airwires
+  python render-board.py board.json --diff old_board.json --out diff.png
 
 标注约定：
   顶层铜（走线/焊盘）红、底层蓝、通孔焊盘黄、过孔橙、飞线绿、DRC 红叉、锁定件青框、位号白字。
+  连接器开口箭头：绿=朝外、红=朝内、黄=排针/端子（复用 check-interfaces.py 的开口向量与关键词）。
+  极性件：二极管/LED 标 +（阳极）/ -（阴极），电解电容标 + / -。
+  位号碰撞：位号文字与其它位号或焊盘重叠时画红框（labelCollisions）；--diff 输出两版差异叠加图。
 """
 import argparse
+import collections
+import importlib.util
 import json
 import math
 import os
@@ -25,6 +31,7 @@ import zlib
 
 MIL_TO_MM = 0.0254
 MM_TO_MIL = 1.0 / MIL_TO_MM
+HERE = os.path.dirname(os.path.abspath(__file__))
 
 # ---------------- 5x7 点阵字体（列字节，bit0 在顶） ----------------
 FONT = {
@@ -68,6 +75,13 @@ COL_COURT = (84, 94, 106)
 COL_LOCKED = (80, 220, 240)
 COL_DRC = (255, 64, 64)
 COL_DIM = (130, 140, 150)
+COL_CONN_OUT = (70, 220, 120)
+COL_CONN_IN = (255, 80, 80)
+COL_CONN_HDR = (250, 210, 80)
+COL_POL = (255, 220, 90)
+COL_DIFF_ADD = (80, 235, 140)
+COL_DIFF_DEL = (255, 90, 90)
+COL_DIFF_MOV = (255, 210, 64)
 
 
 class Canvas:
@@ -211,7 +225,7 @@ def board_bounds(board):
         poly = o.get('polygon')
         if isinstance(poly, (list, tuple)) and len(poly) >= 5 and poly[0] == 'R':
             xs += [poly[1], poly[1] + poly[3]]
-            ys += [poly[2] - poly[4], poly[2]]
+            ys += [poly[2], poly[2] + poly[4]]
         path = o.get('path')
         if isinstance(path, (list, tuple)):
             for pt in path:
@@ -304,9 +318,336 @@ def build_airwires(pads):
     return wires
 
 
+# ---------------- 视觉语义分析（连接器/极性/位号碰撞/版本 diff） ----------------
+def _load_iface():
+    """动态加载同目录 check-interfaces.py，复用其连接器关键词与开口向量判定。"""
+    try:
+        p = os.path.join(HERE, 'check-interfaces.py')
+        spec = importlib.util.spec_from_file_location('check_interfaces_lib', p)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod
+    except Exception:
+        return None
+
+
+IFACE = _load_iface()
+
+
+def opening_vector(rotation_deg):
+    """封装局部 -Y 为开口方向，按 rotation 逆时针旋转。优先用 check-interfaces 的实现。"""
+    if IFACE is not None:
+        return IFACE.opening_vector(rotation_deg)
+    th = math.radians(rotation_deg or 0.0)
+    return math.sin(th), -math.cos(th)
+
+
+def connector_rules():
+    if IFACE is not None:
+        try:
+            return IFACE.load_connector_rules(None)
+        except Exception:
+            return None
+    return None
+
+
+def classify_connector(comp, rules):
+    if IFACE is not None and rules is not None:
+        try:
+            return IFACE.classify_connector(comp, rules)
+        except Exception:
+            pass
+    des = (comp.get('designator') or '').upper()
+    if des.startswith(('J', 'CN', 'CON', 'USB', 'DC')):
+        return 'header'
+    return None
+
+
+def comp_pad_bbox(comp, pads_by_des):
+    """器件焊盘包围盒 (x1,x2,y1,y2)，与渲染步骤 6 的外框口径一致。"""
+    ps = pads_by_des.get(comp.get('designator')) or []
+    xs, ys = [], []
+    for p in ps:
+        x, y = p.get('x', 0), p.get('y', 0)
+        w = p.get('w') or 28.0
+        h = p.get('h') or 34.0
+        xs += [x - w / 2, x + w / 2]
+        ys += [y - h / 2, y + h / 2]
+    if xs:
+        return min(xs), max(xs), min(ys), max(ys)
+    cx, cy = comp.get('x', 0), comp.get('y', 0)
+    return cx - 25, cx + 25, cy - 25, cy + 25
+
+
+def dist_along_ray(cx, cy, bounds, vx, vy):
+    """从中心沿 (vx,vy) 到板框边界的距离（mil）。"""
+    best = None
+    if abs(vx) > 1e-9:
+        t = ((bounds['maxX'] - cx) if vx > 0 else (cx - bounds['minX'])) / abs(vx)
+        best = t if best is None else min(best, t)
+    if abs(vy) > 1e-9:
+        t = ((bounds['maxY'] - cy) if vy > 0 else (cy - bounds['minY'])) / abs(vy)
+        best = t if best is None else min(best, t)
+    if best is None:
+        return 0.0
+    return max(0.0, float(best))
+
+
+def analyze_connectors(comps, pads, bounds, rules=None):
+    """识别连接器并判断开口朝向：edge 板边连接器 outward/inward；header 排针 header-outward/header-inward。"""
+    R = rules if rules is not None else connector_rules()
+    if not isinstance(R, dict):
+        R = {
+            'edge_keywords': ['USB', 'TYPE-C', 'TYPEC', 'HDMI', 'RJ45', 'DC-JACK', 'DCJACK',
+                              'FPC', 'FFC', 'SD-CARD', 'MICRO-USB', 'MICROUSB', 'LIGHTNING'],
+            'header_keywords': ['HDR', 'HEADER', 'XH2.54', 'PH2.0', 'ZH1.5', 'JST', 'WAFER',
+                                'TERMINAL', 'SCREW', 'PIN-H'],
+        }
+    clearance = R.get('mating_clearance_mil') or 12.0 * MM_TO_MIL
+    pads_by_des = {}
+    for p in pads:
+        pads_by_des.setdefault(p.get('designator'), []).append(p)
+    out = []
+    for c in comps:
+        kind = classify_connector(c, R)
+        if kind is None:
+            continue
+        cx, cy = c.get('x', 0.0), c.get('y', 0.0)
+        rot = c.get('rotation', 0.0) or 0.0
+        vx, vy = opening_vector(rot)
+        d = dist_along_ray(cx, cy, bounds, vx, vy) if bounds else 0.0
+        front = None
+        if pads_by_des.get(c.get('designator')):
+            x1, x2, y1, y2 = comp_pad_bbox(c, pads_by_des)
+            front = max((x - cx) * vx + (y - cy) * vy for x in (x1, x2) for y in (y1, y2))
+        if kind == 'edge':
+            status = 'outward' if d <= clearance else 'inward'
+        else:
+            status = 'header-outward' if d <= clearance else 'header-inward'
+        out.append({
+            'designator': c.get('designator'),
+            'footprint': c.get('footprint'),
+            'kind': kind,
+            'rotation': rot,
+            'x': cx, 'y': cy,
+            'opening': [round(vx, 3), round(vy, 3)],
+            'openingDistanceMil': round(d, 1),
+            'frontExtentMil': round(front, 1) if front is not None else None,
+            'status': status,
+        })
+    return out
+
+
+_DIODE_KEYS = ('LED', 'DIODE', 'SOD', 'DO-', 'SMA', 'SMB', 'SMC', 'TVS', 'SCHOTTKY', '1N4', '1N5')
+_ELEC_KEYS = ('CAP-POL', 'CAP_POL', 'CAP-ELEC', 'CAP_ELEC', 'ELECTROLYTIC', 'TANT',
+              'ALUM', 'POLAR', 'ECAP', 'CPOL', 'CAP-P')
+
+
+def analyze_polarity(comps, pads):
+    """识别极性件并给出阳极/阴极焊盘坐标（mil）：二极管/LED(+,-)、电解电容(+,-)。"""
+    pads_by_des = {}
+    for p in pads:
+        pads_by_des.setdefault(p.get('designator'), []).append(p)
+
+    def pnum(p):
+        return str(p.get('padNumber') or p.get('name') or p.get('padName') or '').upper()
+
+    out = []
+    for c in comps:
+        des = (c.get('designator') or '').upper()
+        fp = (c.get('footprint') or '').upper()
+        text = des + ' ' + fp
+        ps = pads_by_des.get(c.get('designator')) or []
+        if not ps:
+            continue
+        kind = None
+        if any(k in text for k in _DIODE_KEYS) or des.startswith(('ZD', 'TVS', 'DS')):
+            kind = 'diode'
+        elif any(k in text for k in _ELEC_KEYS):
+            kind = 'electrolytic'
+        if not kind:
+            continue
+        if kind == 'diode':
+            pos = next((p for p in ps if pnum(p) in ('2', 'A', 'ANODE')), None)
+            neg = next((p for p in ps if pnum(p) in ('1', 'K', 'C', 'CATHODE')), None)
+        else:
+            pos = next((p for p in ps if pnum(p) in ('1', '+', 'POS', 'P')), None)
+            neg = next((p for p in ps if pnum(p) in ('2', '-', 'NEG', 'N')), None)
+        if pos is None and neg is None:
+            pos, neg = ps[0], (ps[1] if len(ps) > 1 else None)
+        out.append({
+            'designator': c.get('designator'),
+            'kind': kind,
+            'positive': [round(pos['x'], 1), round(pos['y'], 1)] if pos else None,
+            'negative': [round(neg['x'], 1), round(neg['y'], 1)] if neg else None,
+        })
+    return out
+
+
+def _rect_overlap(a, b):
+    return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
+
+
+def label_rects(comps, tp, scale=2):
+    """位号文字包围盒（像素坐标），与步骤 6 的绘制位置一致。"""
+    out = []
+    for c in comps:
+        des = c.get('designator')
+        if not des:
+            continue
+        cx, cy = tp(c.get('x', 0), c.get('y', 0))
+        x0 = cx - 3 * 6
+        y0 = cy - 4 * 2
+        out.append({
+            'designator': des,
+            'rect': [x0, y0, x0 + len(str(des)) * 6 * scale, y0 + 7 * scale],
+        })
+    return out
+
+
+def find_label_collisions(comps, pads, tp, layers='both', scale=2):
+    """检查位号文字之间、位号与其它器件焊盘之间的重叠，返回碰撞列表与碰撞位号集合。"""
+    rects = label_rects(comps, tp, scale=scale)
+    hits = collections.OrderedDict()
+    for i in range(len(rects)):
+        for j in range(i + 1, len(rects)):
+            if _rect_overlap(rects[i]['rect'], rects[j]['rect']):
+                a, b = rects[i]['designator'], rects[j]['designator']
+                hits.setdefault(a, []).append('label:' + b)
+                hits.setdefault(b, []).append('label:' + a)
+    pad_rects = []
+    for p in pads:
+        kind = layer_kind(p.get('layer'))
+        if layers != 'both' and kind not in (layers, 'multi'):
+            continue
+        w = p.get('w') or 28.0
+        h = p.get('h') or 34.0
+        x, y = p.get('x', 0), p.get('y', 0)
+        px0, py0 = tp(x - w / 2, y + h / 2)
+        px1, py1 = tp(x + w / 2, y - h / 2)
+        pad_rects.append((p.get('designator'), [min(px0, px1), min(py0, py1), max(px0, px1), max(py0, py1)]))
+    for r in rects:
+        for des, pr in pad_rects:
+            if des == r['designator']:
+                continue
+            if _rect_overlap(r['rect'], pr):
+                tag = 'pad:' + str(des)
+                if tag not in hits.setdefault(r['designator'], []):
+                    hits[r['designator']].append(tag)
+    collisions = [{'designator': k, 'with': v, 'rect': [round(x, 1) for x in
+                  next(r['rect'] for r in rects if r['designator'] == k)]} for k, v in hits.items()]
+    return collisions, set(hits.keys())
+
+
+def _track_key(t):
+    x1, y1 = t.get('x1', t.get('startX')), t.get('y1', t.get('startY'))
+    x2, y2 = t.get('x2', t.get('endX')), t.get('y2', t.get('endY'))
+    if None in (x1, y1, x2, y2):
+        return None
+    a = (int(round(x1)), int(round(y1)))
+    b = (int(round(x2)), int(round(y2)))
+    if b < a:
+        a, b = b, a
+    return (layer_kind(t.get('layer')), int(round(t.get('width') or 0)), a, b)
+
+
+def _key_track_obj(key, sample):
+    return {
+        'net': (sample or {}).get('net'),
+        'layer': key[0], 'width': key[1],
+        'x1': key[2][0], 'y1': key[2][1], 'x2': key[3][0], 'y2': key[3][1],
+    }
+
+
+def diff_boards(old, new, comp_tol=1.0, rot_tol=0.5):
+    """对比两版 board.json：移动/增删器件、增删走线/过孔、DRC 变化。"""
+    oc = {c.get('designator'): c for c in old.get('components') or [] if c.get('designator')}
+    nc = {c.get('designator'): c for c in new.get('components') or [] if c.get('designator')}
+    moved, added_c, removed_c = [], [], []
+    for des in sorted(set(oc) & set(nc)):
+        a, b = oc[des], nc[des]
+        dx = b.get('x', 0) - a.get('x', 0)
+        dy = b.get('y', 0) - a.get('y', 0)
+        dr = (b.get('rotation') or 0) - (a.get('rotation') or 0)
+        if abs(dx) > comp_tol or abs(dy) > comp_tol or abs(dr) > rot_tol:
+            moved.append({
+                'designator': des,
+                'from': {'x': round(a.get('x', 0), 1), 'y': round(a.get('y', 0), 1),
+                         'rotation': a.get('rotation', 0)},
+                'to': {'x': round(b.get('x', 0), 1), 'y': round(b.get('y', 0), 1),
+                       'rotation': b.get('rotation', 0)},
+                'dx': round(dx, 1), 'dy': round(dy, 1), 'dRotation': round(dr, 1),
+            })
+    for des in sorted(set(nc) - set(oc)):
+        added_c.append({'designator': des, 'x': round(nc[des].get('x', 0), 1), 'y': round(nc[des].get('y', 0), 1)})
+    for des in sorted(set(oc) - set(nc)):
+        removed_c.append({'designator': des, 'x': round(oc[des].get('x', 0), 1), 'y': round(oc[des].get('y', 0), 1)})
+
+    def track_counters(board):
+        cnt, sample = collections.Counter(), {}
+        for t in board.get('tracks') or []:
+            k = _track_key(t)
+            if k:
+                cnt[k] += 1
+                sample.setdefault(k, t)
+        return cnt, sample
+
+    old_t, old_ts = track_counters(old)
+    new_t, new_ts = track_counters(new)
+    added_tracks = [_key_track_obj(k, new_ts.get(k)) for k, n in (new_t - old_t).items() for _ in range(n)]
+    removed_tracks = [_key_track_obj(k, old_ts.get(k)) for k, n in (old_t - new_t).items() for _ in range(n)]
+
+    def via_keys(board):
+        c = collections.Counter()
+        for v in board.get('vias') or []:
+            if v.get('x') is None or v.get('y') is None:
+                continue
+            c[(int(round(v['x'])), int(round(v['y'])), int(round(v.get('d') or 0)))] += 1
+        return c
+
+    old_v, new_v = via_keys(old), via_keys(new)
+    added_vias = [{'x': k[0], 'y': k[1], 'd': k[2], 'count': n} for k, n in (new_v - old_v).items()]
+    removed_vias = [{'x': k[0], 'y': k[1], 'd': k[2], 'count': n} for k, n in (old_v - new_v).items()]
+
+    old_drc = flatten_drc(old.get('drc'))
+    new_drc = flatten_drc(new.get('drc'))
+
+    def by_type(leaves):
+        c = collections.Counter()
+        for lf in leaves:
+            c[lf.get('errorObjType') or lf.get('errorType') or 'DRC'] += 1
+        return dict(c)
+
+    identical = (not moved and not added_c and not removed_c and not added_tracks
+                 and not removed_tracks and not added_vias and not removed_vias
+                 and len(old_drc) == len(new_drc))
+    return {
+        'identical': identical,
+        'moved': moved,
+        'addedComponents': added_c,
+        'removedComponents': removed_c,
+        'addedTracks': added_tracks,
+        'removedTracks': removed_tracks,
+        'addedVias': added_vias,
+        'removedVias': removed_vias,
+        'summary': {
+            'moved': len(moved), 'addedComponents': len(added_c), 'removedComponents': len(removed_c),
+            'addedTracks': len(added_tracks), 'removedTracks': len(removed_tracks),
+            'addedVias': len(added_vias), 'removedVias': len(removed_vias),
+        },
+        'drc': {
+            'before': len(old_drc), 'after': len(new_drc),
+            'delta': len(new_drc) - len(old_drc),
+            'byTypeBefore': by_type(old_drc), 'byTypeAfter': by_type(new_drc),
+        },
+    }
+
+
 # ---------------- 渲染 ----------------
 def render_png(board, out_path, target_w=1400, layers='both', labels=True,
-               airwires=True, drc=True, net_labels=False):
+               airwires=True, drc=True, net_labels=False,
+               connectors=True, polarity=True, label_check=True,
+               diff_info=None, old_board=None):
     bounds = board_bounds(board)
     if not bounds:
         raise ValueError('board.json 里没有板框也没有器件，无法确定绘图范围')
@@ -329,8 +670,8 @@ def render_png(board, out_path, target_w=1400, layers='both', labels=True,
     for o in board.get('boardOutline') or []:
         poly = o.get('polygon')
         if isinstance(poly, (list, tuple)) and len(poly) >= 5 and poly[0] == 'R':
-            x0, y0 = tp(poly[1], poly[2])
-            x1, y1 = tp(poly[1] + poly[3], poly[2] - poly[4])
+            x0, y0 = tp(poly[1], poly[2] + poly[4])
+            x1, y1 = tp(poly[1] + poly[3], poly[2])
             cv.rect(x0, y0, x1, y1, COL_BOARD, fill=True)
             break
 
@@ -414,6 +755,53 @@ def render_png(board, out_path, target_w=1400, layers='both', labels=True,
             cx, cy = tp(c['x'], c['y'])
             cv.text(cx - 3 * 6, cy - 4 * 2, des, COL_SILK, scale=2)
 
+    # 6b) 连接器开口箭头（绿=朝外、红=朝内、黄=排针/端子）
+    conn_items = analyze_connectors(comps, pads, bounds) if connectors else []
+    for it in conn_items:
+        cx, cy = tp(it['x'], it['y'])
+        vx, vy = it['opening']
+        sx, sy = vx, -vy  # 屏幕坐标系 y 向下
+        start = (it.get('frontExtentMil') or 0.0) * s + 5.0
+        length = 24.0
+        p0 = (cx + sx * start, cy + sy * start)
+        p1 = (cx + sx * (start + length), cy + sy * (start + length))
+        if it['status'] in ('outward', 'header-outward'):
+            col = COL_CONN_OUT
+        elif it['status'] == 'inward':
+            col = COL_CONN_IN
+        else:
+            col = COL_CONN_HDR
+        cv.line(p0[0], p0[1], p1[0], p1[1], col, thick=3)
+        bx, by = p1[0] - sx * 10, p1[1] - sy * 10
+        perp_x, perp_y = -sy, sx
+        cv.line(p1[0], p1[1], bx + perp_x * 6, by + perp_y * 6, col, thick=3)
+        cv.line(p1[0], p1[1], bx - perp_x * 6, by - perp_y * 6, col, thick=3)
+        tag = 'OUT' if it['status'].endswith('outward') else 'IN'
+        tx = p1[0] + (4 if sx >= 0 else -22)
+        ty = p1[1] + (4 if sy >= 0 else -12)
+        cv.text(tx, ty, tag, col, scale=1)
+
+    # 6c) 极性标记（二极管/LED + 电解电容）
+    pol_items = analyze_polarity(comps, pads) if polarity else []
+    for it in pol_items:
+        for key, ch in (('positive', '+'), ('negative', '-')):
+            pt = it.get(key)
+            if not pt:
+                continue
+            px, py = tp(pt[0], pt[1])
+            cv.rect(px - 7, py - 19, px + 7, py - 1, COL_BG, fill=True)
+            cv.text(px - 5, py - 17, ch, COL_POL, scale=2)
+
+    # 6d) 位号碰撞红框
+    if labels and label_check:
+        col_items, col_des = find_label_collisions(comps, pads, tp, layers=layers)
+        for r in label_rects(comps, tp, scale=2):
+            if r['designator'] in col_des:
+                x0, y0, x1, y1 = r['rect']
+                cv.rect(x0 - 2, y0 - 2, x1 + 2, y1 + 2, COL_DRC, thick=1)
+    else:
+        col_items, col_des = [], set()
+
     # 7) 网络名（可选，标在网络焊盘重心）
     if net_labels:
         by_net = {}
@@ -443,7 +831,7 @@ def render_png(board, out_path, target_w=1400, layers='both', labels=True,
     for o in board.get('boardOutline') or []:
         poly = o.get('polygon')
         if isinstance(poly, (list, tuple)) and len(poly) >= 5 and poly[0] == 'R':
-            p0, p1 = tp(poly[1], poly[2]), tp(poly[1] + poly[3], poly[2] - poly[4])
+            p0, p1 = tp(poly[1], poly[2] + poly[4]), tp(poly[1] + poly[3], poly[2])
             cv.rect(p0[0], p0[1], p1[0], p1[1], COL_OUTLINE, thick=2)
         path = o.get('path')
         if isinstance(path, (list, tuple)) and len(path) >= 2:
@@ -452,6 +840,38 @@ def render_png(board, out_path, target_w=1400, layers='both', labels=True,
                 cv.line(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], COL_OUTLINE, thick=2)
             if len(pts) >= 3:
                 cv.line(pts[-1][0], pts[-1][1], pts[0][0], pts[0][1], COL_OUTLINE, thick=2)
+
+    # 9b) 两版差异叠加（--diff）：红虚线=删除走线，绿虚线=新增走线，黄虚线框=旧位置→新位置箭头
+    if diff_info:
+        for t in diff_info.get('removedTracks') or []:
+            p0, p1 = tp(t['x1'], t['y1']), tp(t['x2'], t['y2'])
+            cv.dashed(p0[0], p0[1], p1[0], p1[1], COL_DIFF_DEL, dash=6, gap=4)
+        for t in diff_info.get('addedTracks') or []:
+            p0, p1 = tp(t['x1'], t['y1']), tp(t['x2'], t['y2'])
+            cv.dashed(p0[0], p0[1], p1[0], p1[1], COL_DIFF_ADD, dash=4, gap=4)
+        half = max(8.0, 25.0 * s)
+
+        def dashed_box(cx, cy, h, col):
+            cv.dashed(cx - h, cy - h, cx + h, cy - h, col, dash=4, gap=3)
+            cv.dashed(cx - h, cy + h, cx + h, cy + h, col, dash=4, gap=3)
+            cv.dashed(cx - h, cy - h, cx - h, cy + h, col, dash=4, gap=3)
+            cv.dashed(cx + h, cy - h, cx + h, cy + h, col, dash=4, gap=3)
+
+        for m in diff_info.get('moved') or []:
+            ox, oy = tp(m['from']['x'], m['from']['y'])
+            nx, ny = tp(m['to']['x'], m['to']['y'])
+            dashed_box(ox, oy, half, COL_DIFF_MOV)
+            cv.line(ox, oy, nx, ny, COL_DIFF_MOV, thick=2)
+            cv.circle(nx, ny, 5, COL_DIFF_MOV, thick=2)
+            cv.text(ox + half + 3, oy - 6, m['designator'], COL_DIFF_MOV, scale=1)
+        for c0 in diff_info.get('removedComponents') or []:
+            ox, oy = tp(c0['x'], c0['y'])
+            dashed_box(ox, oy, half, COL_DIFF_DEL)
+            cv.text(ox - half, oy - half - 10, '-' + str(c0.get('designator')), COL_DIFF_DEL, scale=1)
+        for c0 in diff_info.get('addedComponents') or []:
+            nx, ny = tp(c0['x'], c0['y'])
+            dashed_box(nx, ny, half, COL_DIFF_ADD)
+            cv.text(nx - half, ny - half - 10, '+' + str(c0.get('designator')), COL_DIFF_ADD, scale=1)
 
     # 10) 图例 + 标题
     legend = [
@@ -464,6 +884,15 @@ def render_png(board, out_path, target_w=1400, layers='both', labels=True,
         (COL_LOCKED, 'LOCKED'),
         (COL_SILK, 'DESIGNATOR'),
     ]
+    if conn_items:
+        legend.append((COL_CONN_OUT, 'CONN OUT'))
+        legend.append((COL_CONN_IN, 'CONN IN'))
+    if pol_items:
+        legend.append((COL_POL, 'POLARITY +/-'))
+    if diff_info:
+        legend.append((COL_DIFF_ADD, 'DIFF ADD'))
+        legend.append((COL_DIFF_DEL, 'DIFF DEL'))
+        legend.append((COL_DIFF_MOV, 'DIFF MOVE'))
     lx, ly = 12, 12
     cv.rect(lx - 4, ly - 4, lx + 196, ly + len(legend) * 16 + 8, (10, 13, 17), fill=True)
     cv.rect(lx - 4, ly - 4, lx + 196, ly + len(legend) * 16 + 8, (60, 70, 80), thick=1)
@@ -479,6 +908,13 @@ def render_png(board, out_path, target_w=1400, layers='both', labels=True,
         proj_ascii, w_mil * MIL_TO_MM, h_mil * MIL_TO_MM,
         len(comps), len(pads), len(tracks), board.get('viaCount') or len(vias), len(leaves))
     cv.text(222, 14, title, COL_SILK, scale=2)
+    if diff_info:
+        ds = diff_info.get('summary') or {}
+        dd = (diff_info.get('drc') or {}).get('delta', 0)
+        diff_banner = 'DIFF  MOV %d  +C %d  -C %d  +T %d  -T %d  DRC %+d' % (
+            ds.get('moved', 0), ds.get('addedComponents', 0), ds.get('removedComponents', 0),
+            ds.get('addedTracks', 0), ds.get('removedTracks', 0), dd)
+        cv.text(222, 38, diff_banner, COL_DIFF_MOV, scale=1)
 
     cv.save(out_path)
     summary = {
@@ -499,10 +935,18 @@ def render_png(board, out_path, target_w=1400, layers='both', labels=True,
             'nets': len({p.get('net') for p in pads if p.get('net')}),
             'airwires': len(wires), 'drc': len(leaves), 'drcDrawn': len(dpts),
             'locked': sum(1 for c in comps if c.get('primitiveLock')),
+            'connectors': len(conn_items), 'polarity': len(pol_items),
+            'labelCollisions': len(col_items),
         },
+        'connectors': conn_items,
+        'polarityMarks': pol_items,
+        'labelCollisions': col_items,
+        'diff': diff_info,
         'layers': layers,
         'notes': notes,
     }
+    if diff_info:
+        notes.append('差异叠加图：红虚线=删除走线，绿虚线=新增走线，黄框=旧位置，黄箭头=新位置')
     return summary
 
 
@@ -588,6 +1032,11 @@ def main():
     ap.add_argument('--no-airwires', action='store_true', help='不画飞线')
     ap.add_argument('--no-drc', action='store_true', help='不画 DRC 标记')
     ap.add_argument('--net-labels', action='store_true', help='在网络重心标网络名')
+    ap.add_argument('--no-connectors', action='store_true', help='不画连接器开口箭头')
+    ap.add_argument('--no-polarity', action='store_true', help='不画极性件 +/- 标记')
+    ap.add_argument('--no-label-check', action='store_true', help='不做位号碰撞检测/红框')
+    ap.add_argument('--diff', metavar='OLD_JSON', help='与旧版 board.json 对比，输出差异叠加图与 JSON 摘要')
+    ap.add_argument('--diff-json', metavar='PATH', help='把 diff 明细写入 JSON 文件')
     ap.add_argument('--ascii', action='store_true', help='输出 ASCII 区域占用表（降级模式）')
     ap.add_argument('--ascii-cols', type=int, default=48)
     ap.add_argument('--json', action='store_true', help='只输出 JSON 摘要')
@@ -602,10 +1051,32 @@ def main():
     if isinstance(board, dict) and 'value' in board and 'components' not in board:
         board = board['value']  # 兼容 invoke 返回信封
 
-    out_path = args.out or (os.path.splitext(args.snapshot)[0] + '-render.png')
+    diff_info = None
+    if args.diff:
+        try:
+            with open(args.diff, 'r', encoding='utf-8') as f:
+                old_board = json.load(f)
+        except Exception as e:
+            print('读取旧版快照失败: %s' % e, file=sys.stderr)
+            return 2
+        if isinstance(old_board, dict) and 'value' in old_board and 'components' not in old_board:
+            old_board = old_board['value']
+        diff_info = diff_boards(old_board, board)
+        if args.diff_json:
+            with open(args.diff_json, 'w', encoding='utf-8') as f:
+                json.dump(diff_info, f, ensure_ascii=False, indent=2)
+
+    if args.out:
+        out_path = args.out
+    elif args.diff:
+        out_path = os.path.splitext(args.snapshot)[0] + '-diff.png'
+    else:
+        out_path = os.path.splitext(args.snapshot)[0] + '-render.png'
     summary = render_png(board, out_path, target_w=args.width, layers=args.layers,
                          labels=not args.no_labels, airwires=not args.no_airwires,
-                         drc=not args.no_drc, net_labels=args.net_labels)
+                         drc=not args.no_drc, net_labels=args.net_labels,
+                         connectors=not args.no_connectors, polarity=not args.no_polarity,
+                         label_check=not args.no_label_check, diff_info=diff_info)
     ascii_txt = render_ascii(board, cols=args.ascii_cols) if args.ascii else None
     if ascii_txt:
         summary['ascii'] = ascii_txt
@@ -620,6 +1091,18 @@ def main():
         print('已输出: %s  (%dx%d px, %.2f px/mil)' % (summary['out'], summary['width'], summary['height'], summary['pxPerMil']))
         print('器件%d 焊盘%d 走线%d 过孔%d 飞线%d DRC%d 锁定%d' % (
             c['components'], c['pads'], c['tracksDrawn'], c['vias'], c['airwires'], c['drc'], c['locked']))
+        if summary['connectors']:
+            print('连接器: ' + ', '.join('%s[%s]' % (x['designator'], x['status']) for x in summary['connectors']))
+        if summary['polarityMarks']:
+            print('极性件: ' + ', '.join('%s[%s]' % (x['designator'], x['kind']) for x in summary['polarityMarks']))
+        if summary['labelCollisions']:
+            print('位号碰撞: ' + ', '.join('%s↔%s' % (x['designator'], '/'.join(x['with'])) for x in summary['labelCollisions']))
+        if diff_info:
+            ds = diff_info['summary']
+            print('差异: 移动%d 增件%d 删件%d 增线%d 删线%d 增孔%d 删孔%d DRC %d→%d (%+d)' % (
+                ds['moved'], ds['addedComponents'], ds['removedComponents'],
+                ds['addedTracks'], ds['removedTracks'], ds['addedVias'], ds['removedVias'],
+                diff_info['drc']['before'], diff_info['drc']['after'], diff_info['drc']['delta']))
         for n in summary['notes']:
             print('提示: ' + n)
     return 0

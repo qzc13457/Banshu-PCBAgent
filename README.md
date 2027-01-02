@@ -14,7 +14,7 @@
   <img src="https://img.shields.io/badge/WorkBuddy-Agent%20Expert-4B6BFB" alt="WorkBuddy Agent Expert" />
   <img src="https://img.shields.io/badge/JLCEDA%20Pro-v4.1.70%2B-FF6A00" alt="JLCEDA Pro v4.1.70+" />
   <img src="https://img.shields.io/badge/OS-Windows%20%7C%20macOS%20%7C%20Linux-2EA44F" alt="Platform" />
-  <img src="https://img.shields.io/badge/version-1.1.0-blue" alt="Version 1.1.0" />
+  <img src="https://img.shields.io/badge/version-1.2.0-blue" alt="Version 1.2.0" />
 </p>
 
 「板叔」是一个面向硬件工程师的 PCB 设计 Agent 专家包（WorkBuddy Expert）。它不只是给建议，而是通过 `easyeda-cli` 直接驱动你本机安装的 **嘉立创 EDA 专业版（JLCEDA Pro）** 桌面客户端，在真实工程里完成器件选型、原理图绘制、PCB 布局布线、DRC 校验与生产文件导出。
@@ -80,8 +80,8 @@ flowchart LR
 1. **环境探测与续做**：自动定位本机嘉立创 EDA 专业版客户端，检查版本、发行版（大陆版 / 国际版）与桥接状态，并切换到半离线模式建立持久会话；先用 `design-state.py resume` 看有没有断点，有就从上次的阶段/基线接着做。
 2. **方案与选型**：先确认关键设计决策（供电方式、充电管理、保护方案等），用 `design-state.py decide` 落盘，再检索器件库锁定型号、符号与封装。
 3. **绘制原理图**：创建工程与原理图页，放置器件、绘制导线与网络标签，最后用网表核对全部连接，请用户确认（`approve schematic`）。
-4. **转 PCB（人机协作）**：导入器件与网络后，由人画板框、锁定关键器件，AI 只布局未锁定件，再走布线策略库（关键网络预布 → KEEP 重布 → 铺铜/缝合 → 丝印 → DRC 分类修复）、跑 DRC、**出标注图先自检（视觉复核）**，再把图交给人按反馈迭代；每轮体检后 `design-state.py baseline` / `attempt` 记分，布局/布线分别 `approve`。
-5. **导出交付**：导出 Gerber、BOM、网表到本地工程目录，跑 `validate-deliverables.py` 验收，回读磁盘验证内容完整，报告文件路径与打样说明；`approve export` 后 `run-log.py finish` 归档本次运行与失败签名。
+4. **转 PCB（人机协作）**：导入器件与网络后，由人画板框、锁定关键器件，AI 只布局未锁定件；先用 `rule-search.py` 按当前阶段检索规则经验，再走布局原语（模板/贴脚/推开/退火，含旋转/镜像/功能簇/限高/禁布区）→ `check-interfaces.py` 连接器朝向一票否决 → 布线策略库（难度排序预布 + 协商拆线重布 → 铺铜/缝合 → `check-pour.py` 孤岛/热焊盘检查 → 丝印 → DRC 分类修复 → 差分等长 `match-length.py`/`apply-length.js`）、跑 DRC、**出标注图先自检（连接器开口箭头/极性/位号碰撞红框）**，改版用 `render-board.py --diff old.json` 做视觉回归，再把图交给人按反馈迭代；每轮体检后 `design-state.py baseline` / `attempt` 记分，布局/布线分别 `approve`。
+5. **导出交付**：导出 Gerber、BOM、网表到本地工程目录，跑 `validate-deliverables.py` 验收、`run-benchmarks.py --gate` 过基准门禁，回读磁盘验证内容完整，报告文件路径与打样说明；`approve export` 后 `run-log.py finish` 归档本次运行与失败签名。
 
 ## 内置工程知识
 
@@ -103,8 +103,32 @@ Agent 主文件（`agents/pcb-design-expert.md`）固化了 **22 条自动布线
 | `skills/easyeda-cli/placement-rules-reference.md` | 《PCB 器件布局规则及注意事项》v1.0：18 章，覆盖布局十步法、分区与地规划、courtyard 间距、按器件/模块的布局模板、约 120 条评审检查表与 30 例常见错误 |
 | `skills/easyeda-cli/layout-techniques-reference.md` | 《PCB 器件布局与 Layout 技巧手册》v1.0：11 章 + 3 附录，讲"手法 How"——布局十手法、布线八步、BGA 扇出算式、去耦/DCDC/晶振/MOS 关键器件技巧、差分/等长/残桩实测数值、反技巧 20 条、救火技巧与速查卡 |
 | `skills/easyeda-cli/hardware-design-handbook-reference.md` | 《硬件设计规范手册》v2.0 合订本：阶段门 G0–G6、交付物矩阵、18 项设计输入清单、DFx 目标、原理图/布局/布线制造全文、全流程易漏问题约 150 条、六道阶段门检查表、70 例案例库与附录模板 |
+| `skills/easyeda-cli/pcb-design-tips-270101-reference.md` | 《PCB 设计技巧手册》增补（270101）：实测口径与速查卡 |
+| `skills/easyeda-cli/live-calibration.md` | 真机校准记录：API 实测结果、字段口径与未验证项（如 apply-layout 镜像写回） |
+| `rules/pcb-rules.jsonl` | 结构化规则库 **870 条**（baseline 136 / crawled 734），覆盖 routing/stackup/grounding/highspeed/library/rf/emc/dfm/placement/thermal/power/analog/workflow，供 `rule-search.py` 检索 |
 
-Agent 主提示词中还浓缩了四份知识库的「硬规则/技巧速查」，常规任务直接套用，遇到具体领域问题再按需翻阅原文。例如：
+Agent 主提示词（`agents/pcb-design-expert.md`，已瘦身为 262 行 / 38KB 的「工序 + 闸门 + 工具索引」）只保留流程约束与速查，详细经验按阶段放在 `agents/references/`（7 个文件），用到哪个阶段读哪个，避免一次性灌满上下文：
+
+| 阶段 | 何时读 | 参考文件 |
+| --- | --- | --- |
+| 布局阶段经验 | 布局/摆件/禁布区/限高相关 | `agents/references/stage-layout.md` |
+| 布线阶段经验 | 预布/重布/铺铜/DRC 修复相关 | `agents/references/stage-routing.md` |
+| 视觉复核经验 | 出图自检与视觉回归 | `agents/references/stage-vision.md` |
+| 设计规则知识 | 查具体规则条目 | `agents/references/knowledge-design-rules.md` |
+| 技巧手册（270101） | 查实测数值/技巧 | `agents/references/knowledge-tips-270101.md` |
+| 硬件设计规范手册 | 查阶段门/交付物/案例 | `agents/references/knowledge-hw-handbook.md` |
+| 工程化/工具链背景 | 查脚本职责与回归方式 | `agents/references/engineering.md` |
+
+**规则检索（`scripts/rule-search.py`）**：需要某条具体规则时不用翻整本手册，直接查 870 条规则库（零依赖，纯标准库）：
+
+```bash
+python scripts/rule-search.py "差分 等长"          # 关键词检索（默认返回 8 条）
+python scripts/rule-search.py --dim highspeed      # 按维度筛
+python scripts/rule-search.py --id HS-02 --json    # 按编号取详情
+python scripts/rule-search.py --dims               # 看各维度条目数
+```
+
+常规任务直接用下表硬规则速查，遇到具体领域问题再按需检索或翻阅原文。例如：
 
 | 主题 | 关键规则 |
 | --- | --- |
@@ -121,35 +145,46 @@ Agent 主提示词中还浓缩了四份知识库的「硬规则/技巧速查」�
 | 脚本 | 环节 | 作用 |
 | --- | --- | --- |
 | `board-snapshot.js` | 感知 | 只读导出器件/焊盘/网络/走线/过孔/板框/槽孔/DRC 为 board.json |
-| `score-board.py` | 决策 | 算权重制体检分数（默认满分 90，权重/阈值来自 `rules/scoring.yaml`）：未布通网络、去耦距离≤2mm 达标率、courtyard 重叠、距板边、DRC 分类、过孔数、走线长 |
+| `render-board.py` | 感知（视觉） | board.json → 标注图 PNG（顶层/底层/位号/飞线/DRC；**连接器开口箭头绿=朝外/红=朝内、极性件 +/- 标记、位号碰撞红框**）；`--diff old.json` 输出两版差异叠加图 + JSON（移动器件/增删走线过孔/DRC 变化）；`--ascii` 区域占用表 |
+| `render-shot.js` | 感知（视觉） | 把当前 PCB 渲染图落盘 PNG，供视觉复核 / 视觉回归 |
+| `score-board.py` | 决策 | 权重制体检分数（默认满分 90，权重/阈值来自 `rules/scoring.yaml`）：未布通、去耦距离、courtyard 重叠、距板边、DRC 分类、过孔数、走线长；连接器 veto 一票否决 |
 | `make-engine-config.js` | 决策 | 从网表自动推导网络类（电源加粗/电流等级/差分对/层方向），生成 2–4 套布线配置候选 |
+| `design-calc.py` | 决策（前置计算） | 线宽载流（IPC-2221 + 规则表取保守值）、过孔数量、功耗预算、微带/带状/差分阻抗估算与反推线宽 |
+| `rule-search.py` | 决策（知识检索） | 检索 `rules/pcb-rules.jsonl` 870 条规则：关键词/维度/编号/JSON 输出 |
+| `check-interfaces.py` | 验证（一票否决） | 连接器识别与朝向判定（开口向量/插拔净空/贴边/走廊阻挡）；veto 时不得进入布线/导出 |
+| `check-netlist.py` | 验证（网表） | 网表体检：电源别名拆网、自动命名网络、单点/悬空网络、重复位号、BOM↔网表↔PCB 一致性 |
+| `check-pour.py` | 验证（铺铜） | 铺铜格栅连通分量查孤岛（DRC Island 语义复核）+ 同网焊盘热焊盘辐条数量（<2 边告警） |
+| `match-length.py` | 验证/执行（等长） | 自动识别差分对（_P/_N、+/- 等），算组内 skew/过孔数，输出蛇形补偿计划（45° 蛇形、节距≥3W） |
+| `apply-length.js` | 执行（等长） | 按 `match-length.py --plan-out` 的计划删原直线段并画蛇形走线（dryRun 可预览） |
 | `validate-deliverables.py` | 验证 | 交付前验收：Gerber 层齐全、钻孔 PTH/NPTH 分开、板框闭合、BOM 有 LCSC 编号、器件数一致 |
-| `run-benchmarks.py` | 验证 | 批量跑基准板对比分数，改脚本后做回归 |
-| `render-shot.js` | 感知（视觉） | 把当前 PCB 渲染图落盘 PNG，供板叔读图做视觉复核 / 视觉回归 |
-| `place-block.js` | 布局（执行） | 模块模板布局（buck/ldo/usbc/xtal）：按锚点 IC 引脚网络自动绑定角色器件并摆到引脚旁 |
-| `place-near-pin.js` | 布局（执行） | 按引脚几何把小器件（去耦/分压/限流）摆到锚点 IC 引脚旁：自动旋转、网格吸附、碰撞检测 |
+| `run-benchmarks.py` | 验证（门禁） | 批量跑基准板：按 `spec.json` 的 `targetMetrics` 判 PASS/FAIL、`--baseline` 判相对基线回退，`--gate` 失败退出码 1 |
+| `panel-plan.py` | 执行（拼板） | 拼板方案：行列阵列、工艺边（规则边距范围）、V-cut/CNC、Mark 点、利用率（只规划不改 EDA） |
+| `place-block.js` | 布局（执行） | 9 个模块模板（buck/ldo/usbc/xtal/typec-charge/mcu-minimal/i2c-sensor/usb-uart/dual-power）：按锚点 IC 引脚网络绑定角色并摆放，支持角色 `anchor`/`prefix` |
+| `place-near-pin.js` | 布局（执行） | 按引脚几何把小器件（去耦/分压/限流）摆到锚点引脚旁：自动旋转、网格吸附、碰撞检测 |
 | `legalize.js` | 布局（执行） | 碰撞检测 + 推开重叠（只动未锁定件，锁定件为固定锚点） |
-| `optimize-layout.py` | 布局（决策） | 连接度退火优化（HPWL + 去耦距离 + 重叠 + 板边），输出 layout-targets.json |
-| `apply-layout.js` | 布局（执行） | 把 layout-targets.json 坐标批量写回 EDA（只动未锁定件） |
-| `preroute.js` | 布线（执行） | 关键网络预布：10mil 栅格 A* 寻路（电源主干/差分对/晶振），再 KEEP 模式让引擎布其余网络 |
+| `optimize-layout.py` | 布局（决策） | 退火优化：HPWL + 去耦 + 重叠 + 板边 + **功能簇跨度 + 禁布区 + 3D 限高**；支持**旋转/镜像**（连接器/排针/开关禁转，镜像仅 R/C/L 两脚件），输出 layout-targets.json |
+| `apply-layout.js` | 布局（执行） | 布局结果批量写回 EDA：坐标/旋转/镜像（只动未锁定件）；`bottomLayerId=2` 的镜像写回待真机校准 |
+| `gen-rule-defaults.py` | 规则（生成） | 从 `rules/layout.yaml` / `design-rules.yaml` 生成 JS 布局脚本的 DEFAULTS 块并校验同步（`--check`） |
+| `preroute.js` | 布线（执行） | 关键网络预布：10mil 栅格 A*（电源主干/差分对/晶振），**按难度排序 + 协商式避让（被挡拆低优先级已布网络→重试→恢复/重布，记 ripUps）**，再 KEEP 模式让引擎布其余网络 |
 | `pour-stitch.js` | 布线（执行） | GND 铺铜（顶层/底层）+ 重建覆铜 + 板边缝合过孔（SUTURE） |
 | `silkscreen-tidy.js` | 布线（执行） | 位号压焊盘时挪到器件外框外侧（上→下→左→右） |
-| `drc-fix.js` | 验证（决策） | DRC 按类型修：走线间距删线+KEEP 重布、器件出板边挪件、槽孔/丝印交人工 |
-| `render-board.py` | 感知（视觉） | 把 board.json 渲染成标注图 PNG（顶层/底层/位号/网络/飞线/DRC）+ `--ascii` 区域占用表，零第三方依赖 |
-| `rules/*.yaml` + `rules_loader.py` | 规则（配置） | 机器可读规则（设计规则/评分/布局）+ 零依赖 YAML 读取器；脚本直接读规则，Agent 用 `--get` 取值 |
+| `drc-fix.js` | 验证/修复 | DRC 按 12 类修复：走线间距删线重布、器件出板边挪件、过孔间距删孤立过孔（不误删有走线连接的过孔）、槽孔/丝印/未布通给处理建议交人工，返回分类计数 |
+| `rules/*.yaml` + `rules_loader.py` | 规则（配置） | 机器可读规则（设计规则/评分/布局）+ 零依赖 YAML 读取器；Agent 用 `--get` 取值 |
+| `apply-rules.js` | 规则（执行） | 把线宽/间距/过孔规则与网络类（PWR/GND/DIFF）写进 EDA 设计规则配置并读回核对 |
 | `design-state.py` | 状态（续做） | 项目状态落盘：设计决策、锁定件、基线快照、方案分数、四道审批节点；`resume` 输出断点续做摘要 |
 | `run-log.py` | 归档（飞轮） | 运行存档（快照/配置/DRC/报告/日志）+ 失败签名汇总生成失败案例库，映射已有检查/修复脚本 |
+| `smoke-live.js` | 校准（真机） | 任意 EDA 脚本首跑前做 API 冒烟：检查 API 是否存在、返回结构非空，输出 missingCritical/optional |
 
-**基准测试集**（`tests/boards/`）收录 8 块代表性板：555 呼吸灯、Type-C 充电、LDO、Buck、MCU 最小系统、I2C 传感器、USB 转串口、双面板电源。每块板记录黄金网表、目标尺寸、预期 DRC=0 与指标基线；其中 555 呼吸灯板附真实 board.json 快照可直接跑。每次改提示词/脚本，跑一遍对比分数，判断改动是否真的变好。
+**基准测试集**（`tests/boards/`）收录 8 块代表性板：555 呼吸灯、Type-C 充电、LDO、Buck、MCU 最小系统、I2C 传感器、USB 转串口、双面板电源。每块板含 `spec.json`（黄金网表、目标尺寸、`targetMetrics`：drc/unrouted/decouplingRate/courtyardOverlap/edgeOkRate）；目前 555 呼吸灯附真实 `board.json` 快照可直接跑，其余板待真机导出快照后纳入门禁。`run-benchmarks.py --gate` 是改动后的回归门禁，`--baseline` 用来判定总分是否相对基线回退。
 
 ### 视觉复核（读图能力，感知层第二通道）
 
 几何脚本是尺子（量得准但看不出语义），渲染图是眼睛（看得出对错但量不准距离）——两者互补：
 
-- **标注图优先**：`python scripts/render-board.py board.json --out board.png`（纯标准库、零依赖）直接画出顶层红/底层蓝/通孔焊盘黄/过孔橙/飞线绿虚/DRC 红叉/锁定件青框/位号白字，并输出统计摘要；`--ascii` 输出区域占用表，宿主不支持读图时降级使用。客户端真实渲染用 `render-shot.js`（`getCurrentRenderedAreaImage` 落盘 PNG）。
+- **标注图优先**：`python scripts/render-board.py board.json --out board.png`（纯标准库、零依赖）直接画出顶层红/底层蓝/通孔焊盘黄/过孔橙/飞线绿虚/DRC 红叉/锁定件青框/位号白字；并自动叠加语义标注：**连接器开口箭头（绿=朝外、红=朝内、黄=排针/端子，复用 `check-interfaces.py` 的开口向量）**、**极性件 +/- 标记（二极管/LED 阳极+ 阴极-，电解电容+/-）**、**位号碰撞红框（位号文字互撞或压其它焊盘）**；JSON 摘要给出 `connectors/polarityMarks/labelCollisions`；`--no-connectors/--no-polarity/--no-label-check` 可关闭；`--ascii` 输出区域占用表，宿主不支持读图时降级使用。客户端真实渲染用 `render-shot.js`（`getCurrentRenderedAreaImage` 落盘 PNG）。
 - **看图清单**：① 语义错误（连接器朝向、极性标记、丝印压焊盘/遮挡、器件出框贴边）→ ② 布局质量自评（分区、电源路径、密度、观感）→ ③ 走线观感（电源主干、绕远、粗细）→ ④ 交付前目检（丝印可读、极性可见、连接器朝向、装配无遮挡）。
 - **交叉验证防幻觉**：视觉结论必须用几何数据复核（如"位号压焊盘"→ 用坐标距离核实；"贴边"→ 用距板边数值核实），冲突时以几何为准。
-- **视觉回归**：改前改后成对存图（`shots/<board>-<stage>-<n>.png`），保留最近 3 轮，越改越差时能定位哪一轮开始坏的。
+- **视觉回归**：改前改后成对存图（`shots/<board>-<stage>-<n>.png`），保留最近 3 轮；也可直接 `python scripts/render-board.py new/board.json --diff old/board.json --out diff.png --diff-json diff.json`，叠加显示删除走线（红虚线）/新增走线（绿虚线）/旧位置→新位置（黄框+箭头），JSON 给出移动器件、增删走线过孔与 DRC 变化，`identical` 可做机器判定。
 - **触发点**：布局完成后、布线完成后、每次微调/重布前后、交付前、人工接管前后——按检查点出图，不是每改一个坐标都截。
 
 ### 布局原语与自动布局（把"手填坐标"升级成真算法）
@@ -158,13 +193,14 @@ Agent 主提示词中还浓缩了四份知识库的「硬规则/技巧速查」�
 
 | 步骤 | 脚本 | 做什么 |
 | --- | --- | --- |
-| 1 | `place-block.js` | 模块模板（buck/ldo/usbc/xtal）：按锚点 IC 的引脚网络自动绑定角色器件（CIN/L/COUT/RFB/CC1/CC2/晶振电容）并摆到引脚旁 |
+| 1 | `place-block.js` | 9 个模块模板：buck/ldo/usbc/xtal + typec-charge/mcu-minimal/i2c-sensor/usb-uart/dual-power，按锚点 IC 引脚网络自动绑定角色（CIN/L/COUT/RFB/CC1/CC2/晶振/复位/BOOT/D±串阻/保护二极管等）并摆到引脚旁；角色可用 `anchor` 换锚点、`prefix` 限定位号前缀 |
 | 2 | `place-near-pin.js` | 按引脚几何摆单件：锚点选 U 开头 IC + 电源网络优先，自动旋转让另一焊盘朝外，网格吸附 + 碰撞检测 |
 | 3 | `legalize.js` | 推开重叠：双未锁各推一半、一锁一未锁推未锁的、双锁只记 conflicts 交人工 |
-| 4 | `optimize-layout.py` | 连接度退火：HPWL×1 + 重叠×30 + 板边×20 + 去耦×8，锁定件固定锚点，输出坐标 JSON |
-| 5 | `apply-layout.js` | 读 layout-targets.json 批量写回 EDA（`onlyUnlocked` 保护锁定件） |
+| 4 | `optimize-layout.py` | 连接度退火：HPWL×1 + 重叠×30 + 板边×20 + 去耦×8 + 功能簇×6 + 禁布区×40 + 限高×25；state 含 `(x,y,rotation,mirror)`，带旋转/镜像移动（J/USB/HDR/CON/SW 禁转、仅 R/C/L 两脚件可镜像）；锁定件固定锚点，输出坐标 JSON |
+| 5 | `apply-layout.js` | 读 layout-targets.json 批量写回 EDA 坐标/旋转/镜像（`onlyUnlocked` 保护锁定件；镜像写回底层 id=2 待真机校准） |
+| — | `gen-rule-defaults.py` | 把 `rules/layout.yaml` 的网格/间隙/板边距生成到 4 个 JS 布局脚本的 DEFAULTS 块，`--check` 校验同步（`test-rules.py` 覆盖） |
 
-**验证**：`node tests/test-layout-primitives.cjs`（mock EDA + 555 板真实数据，11 项断言）；`python scripts/optimize-layout.py tests/boards/555-breath/board.json` 看 HPWL 是否下降、重叠/板边/去耦违规是否归零。
+**验证**：`node tests/test-layout-primitives.cjs`（mock EDA + 555 板真实数据，21 项断言，含 5 个新模板）；`python tests/test-layout-optimizer.py`（旋转/镜像/功能簇/禁布区/限高/555 冒烟，17 项断言）；`python scripts/optimize-layout.py tests/boards/555-breath/board.json` 看 HPWL 是否下降、各类违规是否归零（555 板实测 HPWL 8741→2645 mil，旋转 8 次、镜像 6 次，J1/J2 未被旋转）。
 
 ### 布线策略库（关键网络预布 → KEEP 重布 → 铺铜/缝合 → 丝印 → DRC 修复）
 
@@ -172,14 +208,17 @@ Agent 主提示词中还浓缩了四份知识库的「硬规则/技巧速查」�
 
 | 步骤 | 脚本 | 做什么 |
 | --- | --- | --- |
-| 1 | `preroute.js` | 关键网络（电源主干/差分对/晶振）用 10mil 栅格 A* 预布成走线（避让其它网络焊盘/走线/过孔），再以 `KEEP` 模式 + `skipNets` 让引擎布其余网络；差分对 P 布完 N 平移同形路径，碰撞则整对交还自动布线 |
+| 1 | `preroute.js` | 关键网络（电源主干/差分对/晶振）用 10mil 栅格 A* 预布成走线（避让其它网络焊盘/走线/过孔），再以 `KEEP` 模式 + `skipNets` 让引擎布其余网络；差分对 P 布完 N 平移同形路径；**多网排序按难度（优先级打底）+ 协商式避让**：被挡时拆掉优先级更低且包围盒相交的已布网络→重试→恢复/重布被拆网络，结果记 `negotiation.ripUps` |
 | 2 | `pour-stitch.js` | 顶层/底层 GND 铺铜（`PCB_PrimitivePour.create` + `rebuildAllCopperRegions`）+ 板边缝合过孔（`viaType=SUTURE`，避开焊盘/已有过孔） |
 | 3 | `silkscreen-tidy.js` | 位号文本压焊盘时，按 上→下→左→右 挪到器件外框外侧；无位置返回 `no-fit` 交人工 |
-| 4 | `drc-fix.js` | DRC 展平分类：走线间距类删违规线（`maxDeletes` 上限）+ KEEP 重布 + 复检；器件出板边未锁定件朝板内挪；槽孔/丝印/非走线间距交人工；复检变差提示回滚 |
+| 4 | `drc-fix.js` | DRC 展平分类扩展到 12 类：走线间距/走线-过孔删线重布、器件出板边挪件、**过孔间距删孤立过孔（有走线连接的不误删）**、板边/短路/槽孔/丝印/未布通分别给处理建议（`suggestion`）交人工；返回 `classes` 计数，复检变差提示回滚 |
+| 5 | `match-length.py` | 自动识别差分对并检查组内等长（默认 ±5mil，来自 `design-rules.yaml` 的 `usb_connector_zh.intra_pair_skew_mil`，支持 `--tolerance` 覆盖）、过孔数一致性；对超限对给出 45° 蛇形补偿计划（`--plan-out`） |
+| 6 | `apply-length.js` | 按计划删掉原直线段并绘制蛇形走线（`dryRun/deleteOld/lockNew` 可配），无匹配原线记 `unmatched` 不新建 |
+| — | `check-pour.py` | 铺铜验收：格栅连通分量查孤岛（与 DRC Island 语义复核）、同网焊盘热焊盘自由边 <2 判 single-spoke/disconnected |
 
 > 泪滴（teardrop）在 JLCEDA CLI 中无 API，跳过或人工加；槽孔冲突（如 USB-C 定位槽）自动改风险高，默认交人工接管。
 
-**验证**：`node tests/test-routing-strategies.cjs`（mock EDA + 555 板真实数据，19 项断言）；`python tests/test-render-board.py`（渲染 12 项断言，含 PNG 落盘、ASCII 区域表、DRC 标记与 mm→mil 自动换算）。
+**验证**：`node tests/test-routing-strategies.cjs`（mock EDA + 555 板真实数据，32 项断言，含协商避让/DRC 扩类/等长应用）；`python tests/test-pour-check.py`（10 项：孤岛/热焊盘/干净铺铜/DRC 语义/CLI 退出码）；`python tests/test-match-length.py`（16 项：配对/skew/蛇形计划/过孔不一致/CLI）；`python tests/test-render-board.py`（33 项：渲染、箭头、极性、碰撞、diff）。
 
 ### 工程化与知识升级（规则配置 / 断点续做 / 失败案例库）
 
@@ -191,11 +230,13 @@ Agent 主提示词中还浓缩了四份知识库的「硬规则/技巧速查」�
 | --- | --- | --- |
 | `rules/design-rules.yaml` | 线宽-载流表、间距矩阵、过孔参数、去耦距离、布局约束、DFM 底线、网络命名约定 | `score-board.py`、`validate-deliverables.py`、`make-engine-config.js`（`--args`） |
 | `rules/scoring.yaml` | 体检各项权重与扣分阈值（权重之和即满分，默认 90） | `score-board.py`、`design-state.py`、`run-benchmarks.py` |
-| `rules/layout.yaml` | 退火成本权重、退火参数、网格/板边/去耦约束 | `optimize-layout.py` |
+| `rules/layout.yaml` | 退火成本权重（含 cluster/keepout/height）、退火参数（含旋转/镜像概率）、功能簇/禁布区/限高/网格/板边/去耦约束 | `optimize-layout.py`、`gen-rule-defaults.py` |
+| `rules/pcb-rules.jsonl` | 870 条结构化设计规则（13 个维度，baseline/crawled 来源标记） | `rule-search.py` |
 
 - 零依赖加载器 `scripts/rules_loader.py`（纯标准库解析 YAML 子集），命令行 `python scripts/rules_loader.py --get design-rules.yaml decoupling.high_freq_max_mm` 可取单个值。
 - Markdown 只保留原理与案例，**数值由代码强制执行**；冲突优先级：Datasheet / 主控 Layout Guide > 板厂工艺能力表 > `rules/*.yaml`。
-- 改规则只改 YAML：`python tests/test-rules.py` → `python scripts/run-benchmarks.py tests/boards/` 看基准分数变化 → `design-state.py decide` 记决策。
+- 改规则只改 YAML：`python scripts/gen-rule-defaults.py`（把布局默认值同步进 JS 脚本 DEFAULTS 块）→ `python tests/test-rules.py`（含 DEFAULTS 同步校验）→ `python scripts/run-benchmarks.py tests/boards/ --gate` 看基准分数与门禁 → `design-state.py decide` 记决策。
+- `apply-rules.js` 进一步把线宽/间距/过孔规则与网络类（PWR/GND/DIFF）写进 EDA 设计规则配置并读回核对；`check-netlist.py` 补网表层检查（电源别名拆网/自动命名/悬空/重复位号/BOM 交叉核对）；`design-calc.py` 提供布线前的线宽/过孔/阻抗计算；`panel-plan.py` 做拼板与工艺边/Mark 点规划。
 
 **② 项目状态与断点续做（`design-state.py` → `.banshu/design-state.json`）**
 
@@ -209,7 +250,7 @@ Agent 主提示词中还浓缩了四份知识库的「硬规则/技巧速查」�
 - `summarize` 生成 `failure-library.md/json`：按失败签名分类聚合（走线间距、板边、槽孔、丝印、去耦、courtyard、未布通、布局原语、布线配置、交付验收、未归类），每类给出**根因 + 已有自动检查/修复脚本 + 处置策略**；未匹配的进「待沉淀」。
 - 飞轮：高频失败 → 脚本检查（`score-board.py` / `validate-deliverables.py` + `FAILURE_TAXONOMY` 映射）→ 布局模板（`place-block.js`）→ 修复策略（`drc-fix.js` 等）→ 规则条目（`rules/*.yaml`）。
 
-**验证**：`python tests/test-rules.py`（21 项）、`python tests/test-design-state.py`（12 项）、`python tests/test-run-log.py`（10 项）。
+**验证**：`python tests/test-rules.py`（27 项）、`python tests/test-design-state.py`（12 项）、`python tests/test-run-log.py`（10 项）、`python tests/test-benchmarks-gate.py`（12 项）。
 
 ## 人机协作与人工接管
 
@@ -242,7 +283,7 @@ const free   = comps.filter(c => !c.primitiveLock); // AI 只布局这些
 | EDA 客户端 | 嘉立创 EDA 专业版桌面客户端 **v4.1.70+**，推荐 **v4.1.118+** |
 | 发行版 | 大陆版 `lceda-pro`（[lceda.cn](https://lceda.cn/)）或国际版 `easyeda-pro`（[easyeda.com](https://easyeda.com/)），两者不可混用会话 |
 | 操作系统 | Windows、macOS、Linux（随包探测脚本均已支持，Windows 提供 PowerShell / CMD 包装） |
-| Python | Python 3（仅标准库；用于 `score-board.py` / `optimize-layout.py` / `design-state.py` / `run-log.py` / `render-board.py` / `validate-deliverables.py` / `run-benchmarks.py` / `rules_loader.py`；Windows 建议设置 `PYTHONUTF8=1`） |
+| Python | Python 3（仅标准库；用于 `score-board.py` / `optimize-layout.py` / `design-state.py` / `run-log.py` / `render-board.py` / `validate-deliverables.py` / `run-benchmarks.py` / `rules_loader.py` / `rule-search.py` / `check-interfaces.py` / `check-netlist.py` / `check-pour.py` / `match-length.py` / `design-calc.py` / `panel-plan.py` / `gen-rule-defaults.py`；Windows 建议设置 `PYTHONUTF8=1`） |
 | Node.js | 可选；仅在运行 `tests/test-*.cjs` 回归测试时需要（`.js` 工具链脚本通过 `invoke --code-file` 在 EDA 内执行） |
 | 其他 | 无需额外预装 Skill；`easyeda-cli` 已随专家包自带 |
 
@@ -346,7 +387,62 @@ bash scripts/detect-easyeda-cli.sh --text --doctor
 
 ## 版本与更新记录
 
-当前版本：**v1.1.0**（2026-12-28），与 `.codebuddy-plugin/plugin.json` 的 `version` 保持一致。
+当前版本：**v1.2.0**（2027-01-02），与 `.codebuddy-plugin/plugin.json` 的 `version` 保持一致。
+
+### v1.2.0（2027-01-02）— 算法与知识层升级
+
+#### 新增能力
+
+- **知识层：主文件瘦身 + 阶段参考 + 规则检索**
+  - `agents/pcb-design-expert.md` 从 799 行 / 102.9KB 精简为 262 行 / 38.3KB（工序 + 闸门 + 工具索引），详细经验拆到 `agents/references/` 7 个文件（stage-layout/routing/vision、knowledge-design-rules/tips-270101/hw-handbook、engineering），按阶段按需读。
+  - 新增 `rules/pcb-rules.jsonl`（870 条规则）与 `scripts/rule-search.py`：关键词 / `--dim` / `--id` / `--dims` / `--json` 检索。
+- **布局：真算法化**
+  - `optimize-layout.py` 重写：退火 state 扩展为 `(x,y,rotation,mirror)`；新增功能簇约束（信号网连通分量 + 显式 clusters）、禁布区（keepout）、3D 限高（全局 + 按封装前缀）；连接器/排针/开关禁转（开口朝外铁规），镜像仅限 R/C/L 两脚件；`--no-rotate/--no-mirror` 可关。
+  - `place-block.js` 模板从 4 个扩展到 9 个（新增 typec-charge、mcu-minimal、i2c-sensor、usb-uart、dual-power），角色支持 `anchor`/`prefix`。
+  - `apply-layout.js` 支持写回 `rotation` 与 `mirror`；`rules/layout.yaml` 升到 version 2（新权重/旋转/镜像/簇/禁布区/限高配置）。
+- **布线：协商避让 + 自动化收口**
+  - `preroute.js` 多网顺序改为难度排序（优先级打底），新增协商式避让（rip-up & reroute）：被挡时拆低优先级已布网络→重试→恢复/重布，结果记 `negotiation.ripUps`。
+  - `drc-fix.js` 分类扩展到 12 类：新增过孔间距删孤立过孔、板边/短路/槽孔/丝印/未布通处理建议（`suggestion`），返回 `classes`/`viaDeleteResults`。
+  - 新增 `check-pour.py`（铺铜孤岛/热焊盘检查）、`match-length.py`（差分等长检查 + 蛇形计划）、`apply-length.js`（应用蛇形计划）。
+- **视觉：语义标注 + 视觉回归**
+  - `render-board.py` 新增连接器开口箭头（绿=朝外/红=朝内/黄=排针端子，复用 `check-interfaces.py` 的 `opening_vector` 与关键词）、极性件 +/- 标记、位号碰撞红框；`--diff old.json` 输出两版差异叠加图 + JSON（移动器件/增删走线过孔/DRC 变化/identical 判定）。
+- **工程化与一致性**
+  - 新增 `gen-rule-defaults.py`：把 `rules/layout.yaml` + `design-rules.yaml` 的布局默认值生成到 `place-block.js/place-near-pin.js/legalize.js/apply-layout.js` 的 DEFAULTS 块，`--check` 校验同步（`test-rules.py` 覆盖）。
+  - `run-benchmarks.py` 新增 `spec.json` targetMetrics 门禁（drc/unrouted/decouplingRate/courtyardOverlap/edgeOkRate + 连接器 veto）、`--gate` 退出码、`--baseline` 回退判定（`--regress-tolerance`）。
+  - `check-interfaces.py` 兼容 `edge_connector_keywords` 字段名；补齐 `README.md` 与真机校准记录。
+  - 新增工具：`check-interfaces.py`（连接器一票否决）、`check-netlist.py`、`design-calc.py`、`panel-plan.py`、`apply-rules.js`、`smoke-live.js`（v1.1.0 之后陆续加入，本版统一纳入文档与回归）。
+
+#### 升级注意与兼容性
+
+- 插件版本统一为 **1.2.0**（`.codebuddy-plugin/plugin.json` 与 README 一致）。新增能力为增量，原有流程不变。
+- `rules/layout.yaml` 权重新增 3 项（cluster/keepout/height），旧 `_last_benchmark.json` 仅在同一规则版本下可直接比较；评分权重仍合计 90。
+- `apply-layout.js` 的镜像写回按 `bottomLayerId=2` 推测实现，**尚未真机验证**，首次使用请先 `dryRun` 并用 `board-snapshot.js` 回读核对层号后更新 `skills/easyeda-cli/live-calibration.md`。
+
+#### 回归验证（v1.2.0）
+
+16 个测试脚本全部通过（共 286 项断言）：
+
+```bash
+python tests/test-rules.py                 # 27
+python tests/test-render-board.py          # 33
+python tests/test-layout-optimizer.py      # 17
+python tests/test-pour-check.py            # 10
+python tests/test-match-length.py          # 16
+python tests/test-check-interfaces.py      # 16
+python tests/test-check-netlist.py         # 19
+python tests/test-design-calc.py           # 19
+python tests/test-panel-plan.py            # 9
+python tests/test-validate-deliverables.py # 17
+python tests/test-design-state.py          # 12
+python tests/test-run-log.py               # 10
+python tests/test-benchmarks-gate.py       # 12
+node tests/test-layout-primitives.cjs      # 21
+node tests/test-routing-strategies.cjs     # 32
+node tests/test-apply-rules.cjs            # 16
+```
+
+另：`python scripts/run-benchmarks.py tests/boards/ --gate` 可运行（当前 555 真实快照仅完成部分布线：unrouted=11、decoupling=0/3，门禁如实判 FAIL，待真机全流程导出新快照后转 PASS）；`python scripts/gen-rule-defaults.py --check` 同步通过。
+
 
 ### v1.1.0（2026-12-28）— 量化闭环、算法化布局布线与工程化底座
 
@@ -416,64 +512,70 @@ node tests/test-routing-strategies.cjs
 ```text
 Banshu-PCBAgent/
 ├── .codebuddy-plugin/
-│   └── plugin.json                       # 专家包元数据（名称、展示信息、挂载的 agent 与 skill）
-├── .gitignore                            # Git 忽略规则（注册标记、打包产物、系统与编辑器文件、.banshu/ 运行时数据）
+│   └── plugin.json                       # 专家包元数据（名称、版本、挂载的 agent 与 skill）
+├── .gitignore                            # Git 忽略规则（注册标记、打包产物、.banshu/ 运行时数据）
 ├── .gitattributes                        # 换行符规范（Shell 脚本强制 LF）
 ├── agents/
-│   └── pcb-design-expert.md              # 板叔主提示词：能力、布线/布局规则、协作流程、接管机制、输出规范
+│   ├── pcb-design-expert.md              # 板叔主提示词（262 行：能力、工序、闸门、工具索引）
+│   └── references/                       # 阶段经验按需加载（7 个文件）
+│       ├── stage-layout.md               # 布局阶段经验
+│       ├── stage-routing.md              # 布线阶段经验
+│       ├── stage-vision.md               # 视觉复核经验
+│       ├── knowledge-design-rules.md     # 设计规则知识速查
+│       ├── knowledge-tips-270101.md      # 技巧手册（270101）速查
+│       ├── knowledge-hw-handbook.md      # 硬件设计规范手册速查
+│       └── engineering.md                # 工程化/工具链背景
 ├── rules/                                # 机器可读规则配置（脚本直接读取，数值唯一来源）
-│   ├── design-rules.yaml                 # 线宽-载流表、间距矩阵、过孔、去耦距离、布局约束、DFM 底线、网络约定
+│   ├── design-rules.yaml                 # 线宽-载流表、间距矩阵、过孔、去耦、布局、连接器接口、DFM、网络约定
 │   ├── scoring.yaml                      # 体检评分权重与扣分阈值（权重之和即满分，默认 90）
-│   ├── layout.yaml                       # 布局退火成本权重、退火参数与约束
+│   ├── layout.yaml                       # 布局退火权重/参数/旋转/镜像/功能簇/禁布区/限高
+│   ├── pcb-rules.jsonl                   # 870 条结构化设计规则（rule-search.py 检索）
 │   └── README.md                         # 规则说明、优先级、读取方式与改规则流程
 ├── skills/
 │   └── easyeda-cli/
-│       ├── SKILL.md                        # JLCEDA Pro CLI 操作手册
-│       ├── design-rules-reference.md       # 《PCB 设计规则知识库》
-│       ├── placement-rules-reference.md    # 《PCB 器件布局规则及注意事项》
+│       ├── SKILL.md                      # JLCEDA Pro CLI 操作手册
+│       ├── design-rules-reference.md     # 《PCB 设计规则知识库》
+│       ├── placement-rules-reference.md  # 《PCB 器件布局规则及注意事项》
 │       ├── layout-techniques-reference.md  # 《PCB 器件布局与 Layout 技巧手册》
-│       └── hardware-design-handbook-reference.md  # 《硬件设计规范手册》v2.0
+│       ├── hardware-design-handbook-reference.md  # 《硬件设计规范手册》v2.0
+│       ├── pcb-design-tips-270101-reference.md    # 《PCB 设计技巧手册》增补
+│       └── live-calibration.md           # 真机 API 校准记录（含未验证项）
 ├── scripts/
-│   ├── detect-easyeda-cli.sh             # 客户端探测脚本（Bash / Git Bash）
-│   ├── detect-easyeda-cli.ps1            # 客户端探测脚本（PowerShell）
-│   ├── detect-easyeda-cli.cmd            # Windows CMD 包装
+│   ├── detect-easyeda-cli.sh/.ps1/.cmd   # 客户端探测脚本（Bash / PowerShell / CMD）
 │   ├── collab-layout-template.js         # 人机协作布局脚本模板（只移动未锁定器件）
 │   ├── board-snapshot.js                 # 板子体检：导出器件/网络/走线/过孔/板框/DRC 为 JSON
-│   ├── score-board.py                    # 体检评分器：消费快照，产出权重制报告（默认满分 90）
+│   ├── score-board.py                    # 体检评分器（权重制默认满分 90 + 连接器 veto）
 │   ├── make-engine-config.js             # 从网表自动推导网络类 + 生成多套布线配置
+│   ├── design-calc.py                    # 线宽/过孔/功耗/阻抗前置计算
+│   ├── rule-search.py                    # 检索 rules/pcb-rules.jsonl（870 条）
+│   ├── check-interfaces.py               # 连接器朝向/插拔净空/贴边 一票否决
+│   ├── check-netlist.py                  # 网表体检 + 原理图↔PCB↔BOM 一致性
+│   ├── check-pour.py                     # 铺铜孤岛 / 热焊盘连接检查
+│   ├── match-length.py                   # 差分等长检查 + 蛇形补偿计划
+│   ├── apply-length.js                   # 应用蛇形等长计划
 │   ├── validate-deliverables.py          # 交付验收：Gerber/BOM/网表完整性检查
-│   ├── run-benchmarks.py                 # 批量跑基准板，对比分数做回归
-│   ├── render-shot.js                    # 截图：把 PCB 渲染图落盘 PNG，供读图做视觉复核/回归
-│   ├── render-board.py                   # 标注图：board.json → PNG（顶层/底层/位号/飞线/DRC）+ ASCII 区域表
-│   ├── place-block.js                    # 模块模板布局（buck/ldo/usbc/xtal）
-│   ├── place-near-pin.js                 # 按引脚几何摆小器件（去耦/分压/限流）
-│   ├── legalize.js                       # 碰撞检测 + 推开重叠（只动未锁定件）
-│   ├── optimize-layout.py                # 连接度退火布局优化（HPWL+去耦+重叠+板边）
-│   ├── apply-layout.js                   # 应用 layout-targets.json 坐标（只动未锁定件）
-│   ├── preroute.js                       # 关键网络预布（A* 栅格）+ KEEP 模式重布其余网络
+│   ├── run-benchmarks.py                 # 批量基准 + targetMetrics 门禁 + 基线回退
+│   ├── panel-plan.py                     # 拼板/工艺边/Mark 点规划
+│   ├── render-shot.js                    # 截图：PCB 渲染图落盘 PNG
+│   ├── render-board.py                   # 标注图：board.json → PNG（含开口箭头/极性/位号碰撞/diff）
+│   ├── place-block.js                    # 9 个模块模板布局
+│   ├── place-near-pin.js                 # 按引脚几何摆小器件
+│   ├── legalize.js                       # 碰撞检测 + 推开重叠
+│   ├── optimize-layout.py                # 退火布局优化（旋转/镜像/簇/禁布区/限高）
+│   ├── apply-layout.js                   # 应用 layout-targets.json（坐标/旋转/镜像）
+│   ├── gen-rule-defaults.py              # 生成并校验 JS 脚本 DEFAULTS 块
+│   ├── preroute.js                       # 关键网络预布（A* + 难度排序 + 协商避让）
 │   ├── pour-stitch.js                    # GND 铺铜 + 重建覆铜 + 板边缝合过孔
-│   ├── silkscreen-tidy.js                # 位号压焊盘时挪到器件外侧
-│   ├── drc-fix.js                        # DRC 分类修复（走线间距/板边/槽孔交人工）
-│   ├── rules_loader.py                   # 零依赖 YAML 子集解析器 + 规则读取（--get/--list）
-│   ├── design-state.py                   # 项目状态与断点续做（决策/锁定件/基线/方案分数/审批节点）
-│   └── run-log.py                        # 运行存档 + 失败案例库（start/add/finish/list/summarize）
+│   ├── silkscreen-tidy.js                # 位号避让焊盘
+│   ├── drc-fix.js                        # DRC 12 类分类修复 + 建议
+│   ├── rules_loader.py                   # 零依赖 YAML 子集解析器 + 规则读取
+│   ├── apply-rules.js                    # 把规则写进 EDA 网络类与设计规则
+│   ├── design-state.py                   # 项目状态与断点续做
+│   ├── run-log.py                        # 运行存档 + 失败案例库
+│   └── smoke-live.js                     # 真机 API 冒烟校准
 ├── tests/
-│   ├── test-layout-primitives.cjs        # 布局原语回归测试（mock EDA + 555 板数据，11 项）
-│   ├── test-routing-strategies.cjs       # 布线策略回归测试（mock EDA + 555 板数据，19 项）
-│   ├── test-render-board.py              # 标注图渲染回归测试（12 项）
-│   ├── test-rules.py                     # 规则 YAML 解析与脚本接入回归（21 项）
-│   ├── test-design-state.py              # 项目状态/审批流转/断点续做回归（12 项）
-│   ├── test-run-log.py                   # 运行存档与失败案例库回归（10 项）
-│   └── boards/                           # 基准测试集：8 块代表性板（黄金网表 + 目标指标）
-│       ├── README.md                     # 基准板清单、黄金网表与指标基线定义
-│       ├── 555-breath/                   # 555 呼吸灯（黄金基准，含真实 board.json）
-│       ├── typec-charge/                 # Type-C 充电
-│       ├── ldo/                          # LDO 稳压
-│       ├── buck/                         # Buck 降压
-│       ├── mcu-minimal/                  # MCU 最小系统
-│       ├── i2c-sensor/                   # I2C 传感器
-│       ├── usb-uart/                     # USB 转串口
-│       └── dual-power/                   # 双面板电源
+│   ├── test-*.py / test-*.cjs            # 16 个回归测试脚本（共 286 项断言）
+│   └── boards/                           # 基准测试集：8 块代表性板（spec.json 定义 targetMetrics）
 ├── avatars/
 │   └── expert.png                        # 专家头像
 ├── LICENSE                               # MIT 开源协议
@@ -529,7 +631,9 @@ CLI 命令与 API 会随客户端版本变化。板叔以已安装客户端的 `
 <details>
 <summary><b>想改线宽/去耦距离/评分权重，要改脚本吗？</b></summary>
 
-不用。数值规则都在 `rules/*.yaml`：`design-rules.yaml`（线宽载流/间距/去耦/DFM）、`scoring.yaml`（体检权重阈值）、`layout.yaml`（退火权重与约束）。脚本启动时自动读取；改完跑 `python tests/test-rules.py` 与 `python scripts/run-benchmarks.py tests/boards/` 确认没有回归，并用 `design-state.py decide` 记一条决策。`make-engine-config.js` 在 EDA 内无法读文件，默认值已同步，需要覆盖时用 `invoke --args '{"rules":{"widthPower":24}}'` 传入。
+不用。数值规则都在 `rules/*.yaml`：`design-rules.yaml`（线宽载流/间距/去耦/连接器/DFM）、`scoring.yaml`（体检权重阈值）、`layout.yaml`（退火权重/约束/旋转镜像/功能簇/禁布区/限高）。Python 脚本启动时自动读取；JS 布局脚本的默认值用 `python scripts/gen-rule-defaults.py` 从 YAML 生成到 DEFAULTS 块（`--check` 校验同步）。改完跑 `python tests/test-rules.py` 与 `python scripts/run-benchmarks.py tests/boards/ --gate` 确认没有回归/回退，并用 `design-state.py decide` 记一条决策。`make-engine-config.js` 在 EDA 内无法读文件，默认值已同步，需要覆盖时用 `invoke --args '{"rules":{"widthPower":24}}'` 传入。
+
+**想查某条具体规则/经验怎么办？** 直接 `python scripts/rule-search.py "关键词"`（或 `--dim highspeed` / `--id HS-02`）检索 `rules/pcb-rules.jsonl` 的 870 条规则；更详细的手法与案例在 `agents/references/` 与 `skills/easyeda-cli/*-reference.md`。
 </details>
 
 <details>
@@ -550,7 +654,9 @@ CLI 命令与 API 会随客户端版本变化。板叔以已安装客户端的 `
 - **复杂板仍需工程师主导**：无头环境下 Agent 看不到真实画布，复杂布局默认走人机协作；高速接口阻抗、叠层设计、HDI 与安规隔离等，请按原厂 Layout Guide 和板厂工艺能力表人工复核。
 - **投板前请务必人工审核**：AI 生成的设计可能出错。量产或打样前，请人工复核原理图、封装、位号、DRC、载流、阻抗及安规要求；本项目不替代专业硬件工程师的评审与签核，不对因直接投板造成的损失负责。
 - **版本差异**：CLI 的 API、枚举与导出行为可能随嘉立创 EDA 专业版更新而变化，请以当前客户端实际输出为准。
-- **自动修复范围有限**：`drc-fix.js` 只自动修走线间距（删线重布）与器件出板边两类；槽孔/禁布区冲突、非走线间距、丝印类默认交人工接管；泪滴（teardrop）在 CLI 中无 API，需人工添加。
+- **自动修复范围有限**：`drc-fix.js` 自动修走线间距/走线-过孔间距（删线重布）、器件出板边、孤立过孔间距（删孔）等；槽孔/禁布区冲突、丝印类、未布通网络默认给出处理建议交人工接管；泪滴（teardrop）在 CLI 中无 API，需人工添加。
+- **镜像写回待真机验证**：`apply-layout.js` 的 `mirror=true` 写回按底层 `layer=2` 实现，尚未在真机验证；首次批量应用请先 `dryRun` + `board-snapshot.js` 回读确认层号，并把实测结果补进 `skills/easyeda-cli/live-calibration.md`。
+- **基准门禁数据仍少**：8 块基准板中仅 555 呼吸灯有真实 `board.json`，其余板只有 `spec.json`；门禁逻辑已可用，但完整覆盖需真机逐板导出快照。
 - **规则解析器是 YAML 子集**：`rules_loader.py` 为零依赖只支持 `rules/*.yaml` 用到的 YAML 子集（嵌套映射、列表、行内 `[]`/`{}`、引号/数字/布尔/注释、`|`/`>` 块），不支持锚点、多文档、标签等高级特性；运行时状态与日志默认写在工程目录 `.banshu/`。
 
 ## 参与贡献
@@ -559,7 +665,7 @@ CLI 命令与 API 会随客户端版本变化。板叔以已安装客户端的 `
 
 - 报告问题时请附上：WorkBuddy 版本、嘉立创 EDA 专业版版本与发行版、探测脚本输出（注意脱敏本地路径）、复现步骤、期望结果与实际结果。
 - 改进提示词、布线规则或知识库时，请保持 `agents/pcb-design-expert.md` 与 `skills/easyeda-cli/` 下参考文档一致，并用 WorkBuddy「专家管理」技能提供的 `validate_expert.py` 校验后再提交。
-- 改动脚本、规则或提示词后，请跑通「版本与更新记录」中的 6 个回归测试；涉及规则数值时还要跑 `python scripts/run-benchmarks.py tests/boards/` 对比基准分数。
+- 改动脚本、规则或提示词后，请跑通「版本与更新记录」中的 16 个回归测试；改了 `rules/layout.yaml` / `design-rules.yaml` 的布局默认值还要跑 `python scripts/gen-rule-defaults.py --check`；涉及规则数值时还要跑 `python scripts/run-benchmarks.py tests/boards/ --gate` 对比基准分数与门禁。
 - 新增脚本或知识库时沿用现有目录结构，文档内 Windows 路径统一使用正斜杠，便于跨平台。
 
 ## 许可

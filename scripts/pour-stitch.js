@@ -28,14 +28,37 @@ const CONFIG = {
   notes: [],
 };
 
+function pickBoardRect(poly, pts) {
+  // 实测 V4.1.140：矩形板框 ['R',x,y,w,h] 的 y 是顶边，向下延伸 [y-h, y]；
+  // 兼容历史快照/左下角约定 [y, y+h]。用焊盘/器件落点数量判定哪种包含更多点。
+  if (!(Array.isArray(poly) && poly[0] === 'R' && poly.length >= 5)) return null;
+  const x = poly[1], y = poly[2], w = poly[3], h = poly[4];
+  const cands = [
+    { minX: x, maxX: x + w, minY: y - h, maxY: y },
+    { minX: x, maxX: x + w, minY: y, maxY: y + h },
+  ];
+  if (!pts || !pts.length) return cands[0];
+  let best = cands[0], bestN = -1;
+  for (const r of cands) {
+    let n = 0;
+    for (const p of pts) {
+      const px = p.x, py = p.y;
+      if (typeof px === 'number' && typeof py === 'number' && px >= r.minX && px <= r.maxX && py >= r.minY && py <= r.maxY) n++;
+    }
+    if (n > bestN) { bestN = n; best = r; }
+  }
+  return best;
+}
+
 // ---------- 读板框 / 焊盘 / 过孔 ----------
 let boardRect = null;
 try {
+  const _compsForRect = (await eda.pcb_PrimitiveComponent.getAll()) || [];
   for (const pl of ((await eda.pcb_PrimitivePolyline.getAll()) || [])) {
     const poly = pl.polygon && pl.polygon.polygon;
     if (Array.isArray(poly) && poly[0] === 'R' && poly.length >= 5) {
-      boardRect = { minX: poly[1], minY: poly[2] - poly[4], maxX: poly[1] + poly[3], maxY: poly[2] };
-      break;
+      boardRect = pickBoardRect(poly, _compsForRect);
+      if (boardRect) break;
     }
   }
 } catch (e) { CONFIG.notes.push('读取板框失败: ' + e.message); }

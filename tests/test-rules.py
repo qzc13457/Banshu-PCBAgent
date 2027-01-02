@@ -18,15 +18,6 @@ import sys
 import tempfile
 import zipfile
 
-# 兼容 Windows 默认 GBK 控制台：输出统一 UTF-8，并让子进程默认使用 UTF-8 模式
-for _stream in (sys.stdout, sys.stderr):
-    if hasattr(_stream, "reconfigure"):
-        try:
-            _stream.reconfigure(encoding="utf-8", errors="replace")
-        except Exception:
-            pass
-os.environ.setdefault("PYTHONUTF8", "1")
-
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 SCRIPTS = os.path.join(ROOT, "scripts")
@@ -117,8 +108,10 @@ nested:
           and rules_loader.get_path(scoring, "thresholds.decoupling_max_mm") == 2.0)
 
     layout = rules_loader.load_rules("layout.yaml")
-    check("layout：权重 hpwl=1/overlap=30/edge=20/decouple=8",
-          rules_loader.get_path(layout, "optimizer.weights") == {"hpwl": 1.0, "overlap": 30.0, "edge": 20.0, "decouple": 8.0})
+    check("layout：权重 hpwl=1/overlap=30/edge=20/decouple=8/cluster/keepout/height",
+          rules_loader.get_path(layout, "optimizer.weights") == {
+              "hpwl": 1.0, "overlap": 30.0, "edge": 20.0, "decouple": 8.0,
+              "cluster": 6.0, "keepout": 40.0, "height": 25.0})
     check("layout：网格 5mil / 去耦上限 78.74mil",
           rules_loader.get_path(layout, "constraints.grid_mil") == 5
           and abs(rules_loader.get_path(layout, "constraints.decouple_limit_mil") - 78.74) < 1e-9)
@@ -174,6 +167,34 @@ nested:
               p.returncode == 0 and res.get("rules", {}).get("weights", {}).get("overlap") == 30.0
               and res.get("rules", {}).get("edge_margin_mil") == 40.0,
               res.get("rules"))
+
+        # 6) gen-rule-defaults：JS 布局脚本 DEFAULTS 与 rules/*.yaml 同步
+        gp = subprocess.run([sys.executable, os.path.join(SCRIPTS, "gen-rule-defaults.py"), "--check"],
+                            capture_output=True, text=True, encoding="utf-8", errors="replace")
+        check("gen-rule-defaults：--check 通过（DEFAULTS 与 layout.yaml 同步）",
+              gp.returncode == 0, gp.stdout.strip() or gp.stderr.strip())
+        lm = rules_loader.get_path(layout, "constraints")
+        expect = {"grid": lm["grid_mil"], "clearance": lm["clearance_mil"],
+                  "edgeMargin": lm["edge_margin_mil"], "gap": lm["bbox_gap_mil"]}
+        # design-rules 的 placement 与 layout constraints 一致（同一组默认值两处不漂移）
+        check("gen-rule-defaults：layout.yaml 与 design-rules.yaml 布局默认值一致",
+              expect["grid"] == rules_loader.get_path(design, "placement.grid_mil")
+              and expect["clearance"] == rules_loader.get_path(design, "placement.clearance_mil")
+              and expect["edgeMargin"] == rules_loader.get_path(design, "placement.edge_margin_mil")
+              and expect["gap"] == rules_loader.get_path(design, "placement.bbox_gap_mil"), expect)
+        import re as _re
+        for fname in ("place-block.js", "place-near-pin.js", "legalize.js", "apply-layout.js"):
+            js = open(os.path.join(SCRIPTS, fname), encoding="utf-8").read()
+            m = _re.search(r"const DEFAULTS = \{([^}]*)\};", js)
+            vals = {}
+            if m:
+                for kv in m.group(1).split(","):
+                    if ":" in kv:
+                        k, v = kv.split(":", 1)
+                        vals[k.strip()] = int(v.strip())
+            used = all(("DEFAULTS.%s" % k) in js for k in vals) and bool(vals)
+            check("gen-rule-defaults：%s 含 DEFAULTS 块并在 CONFIG 引用" % fname,
+                  bool(vals) and used and all(vals[k] == expect[k] for k in vals), vals)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 

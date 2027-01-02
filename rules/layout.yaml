@@ -1,7 +1,8 @@
-# 板叔布局优化规则（optimize-layout.py 直接读取）
-# 成本 = HPWL*w_hpwl + 重叠*w_overlap + 板边*w_edge + 去耦*w_decouple（越小越好）
+# 板叔布局优化规则（optimize-layout.py 直接读取；布局原语 JS 的 DEFAULTS 由此文件生成）
+# 成本 = HPWL*w_hpwl + 重叠*w_overlap + 板边*w_edge + 去耦*w_decouple
+#        + 功能簇*w_cluster + 禁布区*w_keepout + 限高*w_height（越小越好）
 
-version: 1
+version: 2
 
 optimizer:
   weights:
@@ -9,6 +10,9 @@ optimizer:
     overlap: 30.0
     edge: 20.0
     decouple: 8.0
+    cluster: 6.0          # 功能簇超跨度惩罚
+    keepout: 40.0         # 器件落入禁布区惩罚
+    height: 25.0          # 超限高惩罚
   anneal:
     iters: 8000
     seed: 42
@@ -17,14 +21,53 @@ optimizer:
     step_start_mil: 200
     step_end_mil: 5
     guided_move_prob: 0.2     # 向共享网络邻居质心引导移动的概率
+    rotate_move_prob: 0.15    # 尝试旋转（±90°/180°）的概率
+    mirror_move_prob: 0.05    # 尝试翻面（镜像，仅无极性两脚件）的概率
+  rotation:
+    enabled: true
+    # 连接器/开关/排针朝向属于机械约束（开口朝外铁规），禁止被退火自动旋转
+    fixed_designator_prefixes: [J, USB, HDR, CON, SW]
+  mirror:
+    enabled: true
+    designator_prefixes: [R, C, L]   # 仅无极性两脚件允许镜像到背面
+    max_pads: 2
 
 constraints:
   grid_mil: 5
-  edge_margin_mil: 40
-  clearance_mil: 8
-  bbox_gap_mil: 6
+  edge_margin_mil: 40          # 放置类脚本（place-near-pin/legalize/place-block/apply-layout）默认板边距
+  clearance_mil: 8             # 摆放时目标焊盘与锚点焊盘间隙
+  bbox_gap_mil: 6              # legalize 推开时的 bbox 间隙
   decouple_limit_mm: 2.0
   decouple_limit_mil: 78.74
   min_ic_pins: 4              # 锚点 IC 最少引脚数
   max_cap_pins: 2             # 去耦电容最多引脚数
   cap_footprint_prefixes: [C, CAP]
+  local_search_radius_mil: 60  # place-near-pin 加间隙试探时每次外扩距离（仅供文档/生成器参考）
+
+  # ---- 功能簇约束（按信号网连通分量自动聚类，或显式指定）----
+  cluster_span_ratio: 0.45    # 单个功能簇最大跨度 = 板长边 × ratio
+  cluster_min_size: 2
+  clusters: []                # 显式簇：[{name: 充电, members: [U1, C1, R3]}]
+
+  # ---- 3D 限高（单位 mm）----
+  height:
+    default_mm: 1.5
+    limit_mm: 10.0            # 全局限高（结构给定的最大可用高度）
+    by_prefix:
+      - {prefix: "C0603", mm: 0.8}
+      - {prefix: "R0603", mm: 0.6}
+      - {prefix: "LED0603", mm: 0.8}
+      - {prefix: "SOT-23", mm: 1.2}
+      - {prefix: "SOT23", mm: 1.2}
+      - {prefix: "SOP-8", mm: 1.8}
+      - {prefix: "SOIC-8", mm: 1.8}
+      - {prefix: "USB-C", mm: 3.2}
+      - {prefix: "TYPE-C", mm: 3.2}
+
+  # ---- 禁布区（单位 mil，板坐标；x/y/w/h 或 minX/minY/maxX/maxY 均可）----
+  # max_height_mm 可选：该区域内器件限高（如外壳筋条/屏蔽罩下/连接器插拔走廊）
+  keepouts: []
+  # 例：
+  # keepouts:
+  #   - {name: "USB插拔走廊", x: 600, y: -1200, w: 200, h: 480, max_height_mm: 3.0}
+  #   - {name: "安装孔", minX: 400, minY: -1200, maxX: 500, maxY: -1100}

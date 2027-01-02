@@ -18,6 +18,8 @@ score-board.py —— 板子体检评分器
     6. 器件距板边 ≥40mil 达标率（目标 100%）
     7. DRC 违规分类计数（目标 0）
     8. 飞线总长 / 每网络 HPWL（半周长，衡量布局紧密度）
+    门禁（不计入加权分）：连接器接口（朝向/12mm 插拔走廊/贴边）由 check-interfaces.py 检查，
+        一票否决（veto）时 _summary.gate='veto'，报告标「不得进入布线/导出」，总分保持不变。
 
 总分 = 各权重之和（默认 90；权重合计即满分）。权重/阈值从 rules/scoring.yaml 读取，
 去耦距离/网络命名约定从 rules/design-rules.yaml 读取；修改规则文件即可调整评分口径。
@@ -35,6 +37,15 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 import rules_loader
+
+# 连接器接口检查（一票否决门禁）；文件名带连字符，按路径加载
+try:
+    import importlib.util as _ilu
+    _spec = _ilu.spec_from_file_location("check_interfaces_mod", os.path.join(HERE, "check-interfaces.py"))
+    iface_mod = _ilu.module_from_spec(_spec)
+    _spec.loader.exec_module(iface_mod)
+except Exception:  # pragma: no cover
+    iface_mod = None
 
 MIL_TO_MM = 0.0254
 
@@ -115,13 +126,29 @@ def load_json(path):
 def parse_drc(drc):
     """从 DRC 结果里提取违规总数与分类计数，兼容多种返回结构。
 
-    JLCEDA 的 getDrcResult 返回嵌套树：每个分组是 {name, list:[...]}，
-    叶子是含 errorType / errorObjType / ruleName / explanation 的 dict。
-    也可能直接是列表、或 {violations: N} 之类。
+    实测 V4.1.140 的 getDrcResult 形状：
+      {state:'passed'|'failed', totalCount, failedItems, violations:[{ruleName,errorType,obj1Type,obj2Type,...}]}
+    也兼容旧结构/嵌套树：每组 {name, list:[...]}，叶子含 errorType/errorObjType/ruleName；
+    以及直接列表、空列表 []。
     """
     if drc is None:
         return {"total": None, "byType": {}, "raw": None}
     by_type = defaultdict(int)
+
+    # 实测形状：顶层 dict 带 totalCount / violations
+    if isinstance(drc, dict) and ("totalCount" in drc or "violations" in drc):
+        viols = drc.get("violations") or []
+        total = drc.get("totalCount")
+        if not isinstance(total, (int, float)):
+            total = len(viols)
+        for v in viols:
+            if not isinstance(v, dict):
+                continue
+            t = (v.get("errorType") or v.get("ruleName")
+                 or v.get("errorObjType") or "unknown")
+            by_type[str(t)] += 1
+        return {"total": int(total), "byType": dict(by_type), "raw": drc}
+
     leaves = []
 
     def walk(node, depth=0):
@@ -145,16 +172,11 @@ def parse_drc(drc):
 
     walk(drc)
 
-    # 空列表/空结构 = 0 违规；有叶子则按叶子数计；
-    # board-snapshot.js 结构 {state:'passed'|'failed', totalCount, failedItems, violations} 以 totalCount/state 兜底
+    # 空列表/空结构 = 0 违规；有叶子则按叶子数计
     if isinstance(drc, list) and len(drc) == 0:
         total = 0
     elif leaves:
         total = len(leaves)
-    elif isinstance(drc, dict) and drc.get("state") in ("passed", "pass", "ok", "clean"):
-        total = 0
-    elif isinstance(drc, dict) and isinstance(drc.get("totalCount"), (int, float)):
-        total = int(drc["totalCount"])
     else:
         total = None
     for leaf in leaves:
@@ -189,21 +211,56 @@ def component_bbox(comp, pads, default_w=60, default_h=60):
     return {"x": comp.get("x", 0), "y": comp.get("y", 0), "w": default_w, "h": default_h}
 
 
+def _count_pads_inside(bounds, pads, tol=1.0):
+    """统计落在矩形内的焊盘中心数，用于判定板框 Y 方向哪一种是约定。"""
+    if not bounds:
+        return 0
+    n = 0
+    for p in pads or []:
+        x, y = p.get("x"), p.get("y")
+        if x is None or y is None:
+            continue
+        if (bounds["minX"] - tol <= x <= bounds["maxX"] + tol
+                and bounds["minY"] - tol <= y <= bounds["maxY"] + tol):
+            n += 1
+    return n
+
+
 def get_board_bounds(snapshot):
-    """从板框折线推断板框矩形。兼容 polygon['R',x,y,w,h] 矩形与 path 点数组两种格式。"""
+    """从板框折线推断板框矩形。
+
+    兼容：
+      - polygon ['R', x, y, w, h]：实测 EDA 输出 y 为顶边、向下延伸（[y-h, y]）；
+        历史快照/黄金数据用左下角约定（[y, y+h]）；用焊盘落点数量自动选更合理的一种。
+      - path 点数组。
+    """
     outlines = snapshot.get("boardOutline", [])
+    pads = snapshot.get("pads", [])
+    rects = []
     xs, ys = [], []
     for o in outlines:
         poly = o.get("polygon")
         if poly and isinstance(poly, list) and poly[0] == "R" and len(poly) >= 5:
-            # 矩形：['R', x, y, w, h, ...] —— x,y 是左上角，Y 向上为正，实际范围 y-h..y
             x, y, w, h = poly[1], poly[2], poly[3], poly[4]
-            xs += [x, x + w]; ys += [y - h, y]
+            cand_yup = {"minX": x, "maxX": x + w, "minY": y - h, "maxY": y}   # EDA 实测：y 为顶边
+            cand_ybottom = {"minX": x, "maxX": x + w, "minY": y, "maxY": y + h}  # 左下角约定
+            n_up = _count_pads_inside(cand_yup, pads)
+            n_bottom = _count_pads_inside(cand_ybottom, pads)
+            rects.append(cand_yup if n_up > n_bottom else cand_ybottom)
         path = o.get("path")
         if path:
             for pt in path:
                 if isinstance(pt, (list, tuple)) and len(pt) >= 2:
                     xs.append(pt[0]); ys.append(pt[1])
+    if rects:
+        if xs:
+            return {"minX": min(min(xs), min(r["minX"] for r in rects)),
+                    "maxX": max(max(xs), max(r["maxX"] for r in rects)),
+                    "minY": min(min(ys), min(r["minY"] for r in rects)),
+                    "maxY": max(max(ys), max(r["maxY"] for r in rects))}
+        # 多个矩形取并集
+        return {"minX": min(r["minX"] for r in rects), "maxX": max(r["maxX"] for r in rects),
+                "minY": min(r["minY"] for r in rects), "maxY": max(r["maxY"] for r in rects)}
     if xs:
         return {"minX": min(xs), "minY": min(ys), "maxX": max(xs), "maxY": max(ys)}
     return None
@@ -424,6 +481,17 @@ def score(snapshot, rules=None):
         drc_state = "violations"
     detail["drc"] = {"total": drc_total, "byType": drc["byType"], "state": drc_state, "score": drc_score}
 
+    # 7.5 连接器接口（朝向/插拔净空）—— 一票否决门禁，不占权重分（保历史基线可比）
+    iface = None
+    try:
+        iface = iface_mod.check_interfaces(snapshot) if iface_mod else None
+    except Exception as e:
+        iface = {"ok": False, "veto": False, "error": str(e), "connectors": [], "violations": [], "warnings": []}
+    if iface is None:
+        iface = {"ok": False, "veto": False, "error": "check-interfaces.py 未加载",
+                 "connectors": [], "violations": [], "warnings": []}
+    detail["interfaces"] = iface
+
     # 8. 飞线总长 / HPWL
     hpwl = compute_net_hpwl(pads)
     total_hpwl = sum(hpwl.values())
@@ -441,6 +509,8 @@ def score(snapshot, rules=None):
         "vias": via_count,
         "regions": snapshot.get("regionCount", 0),
         "boardBounds": board_bounds,
+        "veto": bool(iface.get("veto")),
+        "gate": "veto" if iface.get("veto") else "pass",
     }
     detail["_rules"] = {"weights": w, "thresholds": th, "maxTotal": sum(w.values())}
     return round(total_score, 1), detail
@@ -456,6 +526,12 @@ def render_report(score, detail):
     lines.append(f"## 总览")
     lines.append("")
     lines.append(f"- **总分：{score} / {max_total}**")
+    iface = detail.get("interfaces") or {}
+    if iface.get("veto"):
+        v_names = ", ".join(sorted({v.get("designator", "?") for v in iface.get("violations", [])}))
+        lines.append(f"- **门禁（连接器朝向/插拔净空）：一票否决（{v_names}）— 不得进入布线/导出**")
+    else:
+        lines.append("- 门禁（连接器朝向/插拔净空）：通过")
     lines.append(f"- 器件数：{s['components']}　焊盘数：{s['pads']}　网络数：{s['nets']}")
     lines.append(f"- 走线段数：{s['tracks']}　过孔数：{s['vias']}　铜皮区：{s['regions']}")
     if s["boardBounds"]:
@@ -478,6 +554,10 @@ def render_report(score, detail):
     lines.append(f"| 距板边≥40mil | {edge_txt} | {edge['score']}/10 |")
     drc = detail["drc"]
     lines.append(f"| DRC 违规 | {drc['total'] if drc['total'] is not None else '未知'} | {drc['score']}/20 |")
+    iface = detail.get("interfaces") or {}
+    if iface.get("connectorCount"):
+        n_veto = len(iface.get("violations") or [])
+        lines.append(f"| 连接器接口（门禁） | {iface.get('connectorCount', 0)} 个 / 否决 {n_veto} | {'通过' if not iface.get('veto') else '否决'} |")
     lines.append(f"| 飞线 HPWL 总长 | {detail['hpwl']['total_mm']} mm | — |")
     lines.append("")
     # 明细
@@ -497,6 +577,13 @@ def render_report(score, detail):
         lines.append("")
         for t, n in drc["byType"].items():
             lines.append(f"- {t}: {n}")
+        lines.append("")
+    iface = detail.get("interfaces") or {}
+    if iface.get("violations"):
+        lines.append("### 一票否决项（连接器接口）")
+        lines.append("")
+        for v in iface["violations"]:
+            lines.append(f"- **{v.get('designator')}** [{v.get('type')}] {v.get('detail')}")
         lines.append("")
     dec_res = detail["decoupling"]["results"]
     if dec_res:

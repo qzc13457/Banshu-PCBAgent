@@ -7,8 +7,10 @@
 // 返回：{ ok, saved, path, size, type, pcbUuid, err }
 // 说明：读图（视觉复核）是补充层，几何数值仍以 board-snapshot.js + score-board.py 为准。
 
-const OUT_PATH = "D:/22222/JLCP1/tmp/shots/render.png"; // ← 改成目标路径
-const PCB_UUID = ""; // ← 可选：如 "d7756ed7a0dbccff"
+// 参数优先级：invoke --args '{"outPath":"...","pcbUuid":"..."}' > 下面硬编码常量
+const ARGS = (typeof __CLI__ !== 'undefined' && __CLI__ && __CLI__.args) || {};
+const OUT_PATH = ARGS.outPath || "D:/22222/JLCP1/tmp/shots/render.png"; // ← 改成目标路径
+const PCB_UUID = ARGS.pcbUuid || ""; // ← 可选：如 "d7756ed7a0dbccff"
 
 const out = { ok: false, saved: false, path: null, size: null, type: null, pcbUuid: null };
 

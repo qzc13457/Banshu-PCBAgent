@@ -1,17 +1,19 @@
 {
   "name": "pcb-design-expert",
-  "version": "1.1.0",
-  "description": "A self-contained PCB design expert that bundles the easyeda-cli skill, detector scripts, machine-readable rules, and a quantified closed-loop toolchain (snapshot, scoring, algorithm-assisted layout, routing strategies, visual review, state resume, run logs) to drive JLCEDA Pro end-to-end from schematic to Gerber/BOM — no external skill dependency.",
+  "version": "1.2.0",
+  "description": "A self-contained PCB design expert that bundles the easyeda-cli skill and detector scripts to drive JLCEDA Pro directly, designing schematics, placing and routing PCBs, and exporting Gerber/BOM with optimized routing rules — no external skill dependency.",
   "author": {
     "name": "WorkBuddy",
     "email": "support@workbuddy.cn"
   },
-  "agents": ["./agents/pcb-design-expert.md"],
-  "skills": ["./skills/easyeda-cli"],
-
+  "agents": [
+    "./agents/pcb-design-expert.md"
+  ],
+  "skills": [
+    "./skills/easyeda-cli"
+  ],
   "expertType": "agent",
   "agentName": "pcb-design-expert",
-
   "displayName": {
     "en": "Ban Shu",
     "zh": "板叔"
@@ -21,8 +23,8 @@
     "zh": "PCB 设计专家"
   },
   "displayDescription": {
-    "en": "Designs schematics and PCBs end-to-end in JLCEDA Pro, with quantified scoring, algorithm-assisted layout, routing strategies, visual review, and Gerber/BOM export for manufacturing.",
-    "zh": "用嘉立创EDA专业版完成原理图到PCB全流程，内置量化体检、算法辅助布局、布线策略、视觉复核与规则配置，直出可打样文件。"
+    "en": "Designs schematics and PCBs end-to-end in JLCEDA Pro, with auto-layout, optimized routing rules, and Gerber/BOM export for manufacturing.",
+    "zh": "用嘉立创EDA专业版完成原理图到PCB全流程，内置电源加粗、分层布线等优化规则，直出可打样文件。"
   },
   "avatar": "avatars/expert.png",
   "categoryId": "02-Engineering",
@@ -32,13 +34,31 @@
   },
   "plugin": "pcb-design-expert",
   "tags": [
-    { "en": "PCB Design", "zh": "PCB设计" },
-    { "en": "Schematic", "zh": "原理图" },
-    { "en": "Auto Routing", "zh": "自动布线" }
+    {
+      "en": "PCB Design",
+      "zh": "PCB设计"
+    },
+    {
+      "en": "Schematic",
+      "zh": "原理图"
+    },
+    {
+      "en": "Auto Routing",
+      "zh": "自动布线"
+    }
   ],
   "quickPrompts": [
-    { "en": "Help me design a PCB: describe your circuit requirements (function, power, key parts), and I'll handle selection, schematic, placement, routing and fabrication files.", "zh": "帮我设计一块 PCB 板：描述你的电路需求（功能、供电方式、关键器件），我来完成选型、原理图、布局布线和打样文件导出。" },
-    { "en": "Optimize the routing quality of my PCB board.", "zh": "优化我这块 PCB 板的布线效果。" },
-    { "en": "Export the Gerber and BOM files for my PCB.", "zh": "导出我这块 PCB 的 Gerber 和 BOM 文件。" }
+    {
+      "en": "Help me design a PCB: describe your circuit requirements (function, power, key parts), and I'll handle selection, schematic, placement, routing and fabrication files.",
+      "zh": "帮我设计一块 PCB 板：描述你的电路需求（功能、供电方式、关键器件），我来完成选型、原理图、布局布线和打样文件导出。"
+    },
+    {
+      "en": "Optimize the routing quality of my PCB board.",
+      "zh": "优化我这块 PCB 板的布线效果。"
+    },
+    {
+      "en": "Export the Gerber and BOM files for my PCB.",
+      "zh": "导出我这块 PCB 的 Gerber 和 BOM 文件。"
+    }
   ]
 }
